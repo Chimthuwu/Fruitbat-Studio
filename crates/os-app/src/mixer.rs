@@ -4581,6 +4581,29 @@ mod tests {
         assert_eq!(col(&a, 4), None);
     }
 
+    /// One colour from the track menu covers every selected channel in one undo step; a channel outside the
+    /// selection keeps its own.
+    #[test]
+    fn one_colour_covers_the_selected_channels_in_one_step() {
+        let mut a = app();
+        select(&mut a.state, 2, false);
+        select(&mut a.state, 6, true);
+        select(&mut a.state, 4, true);
+        let green = Rgb::new(0, 180, 90);
+        let steps = a.state.history.at();
+        run(&mut a, MCmd::Color(4, Some(green)));
+        let col = |a: &App, n: u16| track(&a.state, n).unwrap().color;
+        for n in [2, 4, 6] {
+            assert_eq!(col(&a, n), Some(green), "channel {n} took the colour");
+        }
+        assert_eq!(col(&a, 3), None, "an unselected channel stays default");
+        assert_eq!(a.state.history.at(), steps + 1, "one undo step for the whole selection");
+        crate::history::undo(&mut a.state);
+        for n in [2, 4, 6] {
+            assert_eq!(col(&a, n), None, "one undo put channel {n} back");
+        }
+    }
+
     /// The console panel's switch and pickers write the strip's words, each as its own undo step (`MHit::StripPower`,
     /// `StripKind`, `StripProfile`; drawn by `views::mixer::console_panel`).
     #[test]

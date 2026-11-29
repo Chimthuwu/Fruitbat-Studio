@@ -106,9 +106,10 @@ already in the tree — no tasks for those.
   Done when: README (or CONTRIBUTING) lists the toolchain and exports and they match HANDOFF §7.
   Source: HANDOFF.md §7 vs README Quick Start.
   2026-11-29: README's Windows prerequisites now carry the GNU toolchain exports verbatim from HANDOFF §7, plus the note not to set `linker-flavor=ld` in `.cargo/config.toml` (MSVC rejects it).
-- [ ] **Mixer multi-channel colouring + gradient** [P3] [size:M] - roadmap §5: Shift+click multi-select of mixer channels, one colour applied to all of them, and the same two-endpoint gradient as the playlist — sharing the picker/gradient helpers from the tasks above.
+- [x] **Mixer multi-channel colouring + gradient** [P3] [size:M] - roadmap §5: Shift+click multi-select of mixer channels, one colour applied to all of them, and the same two-endpoint gradient as the playlist — sharing the picker/gradient helpers from the tasks above.
   Done when: tests select channels, apply one colour, then a gradient, in channel order, one undo step each.
   Source: todo roadmap 2026-11-23 §5.1-5.3.
+  2026-11-30: verified in the tree — `targets` makes `MCmd::Color` cover the selected channels and `MCmd::GradientColor` interpolates the first/last selected channels' colours in order, one history step each. `gradient_color_over_the_selected_tracks` existed; added `one_colour_covers_the_selected_channels_in_one_step`. Both pass.
 - [ ] **In-app changelog panel (zero network)** [P3] [size:M] - this file's Import queue "Community" item 1: compile-time bundled JSON changelog + a simple panel. No HTTP, no credentials.
   Done when: the panel lists the bundled entries and a test parses the bundled JSON.
   Source: todo Import queue, "Community feature voting" item 1.
