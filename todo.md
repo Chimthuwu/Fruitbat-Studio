@@ -34,12 +34,36 @@ already in the tree — no tasks for those.
   Done when: a test finds the row, its tick matches `device_rack_collapsed`, and activating it toggles the rack.
   Source: todo roadmap 2026-11-23 §1.2.
   2026-11-29: `MenuCmd::DeviceRack` row under Windows, mapped to `Action::ModVisibility` (the Ctrl+R action) in both `pick` and `App::menu_item`; `mark_of` ticks it when the rack is not collapsed. `view_device_rack_row_toggles_the_rack` passes (menus 6/6).
+- [ ] **Keep playlist links synchronized across arrangements** [P1] [size:S] - `crates/os-app/src/track_links.rs::set_link` changes only the active arrangement, while `bind_audio_lane` updates all of them; make assignment/unassignment paths preserve parity.
+  Done when: a regression test assigns and unassigns a linked lane in a project with two arrangements and both arrangements retain matching links through undo/redo.
+  Source: `docs/unified-track-audit.md` §"Confirming disconnects and risks" (link writes) and §"Bounded follow-up sequence"; `track_links.rs::set_link`.
+- [ ] **Add a Linear track relationship validator** [P2] [size:S] - define test/debug invariants for owned lane, mixer strip, channel and arrangement links, including explicit Bus and legacy unbound-lane exceptions; do not silently repair malformed files.
+  Done when: a validator reports a deliberately inconsistent track/link fixture and accepts valid Linear, Bus and Classic fixtures.
+  Source: `docs/unified-track-audit.md` §"Bounded follow-up sequence" item 1.
+- [ ] **Keep orphan automation targets discoverable after mixer reorders** [P2] [size:M] - preserve unresolved or unassigned targets in the Unassigned/master group rather than silently binding them to a different track after a mixer reorder.
+  Done when: a regression test reorders mixer tracks and confirms an unresolved target remains visible in Unassigned and never resolves to another track.
+  Source: `docs/unified-track-audit.md` rows "Automation targets and bound lanes" and §"Bounded follow-up sequence" item 5.
+- [ ] **Show mixer solo state in the launcher header** [P2] [size:S] - `playlist::track_soloed` currently reads only `s.playlist.solo`, unlike the playlist header's Linear-mode mixer-strip solo state; make the launcher LED use the same effective state.
+  Done when: tests cover solo toggles from playlist and mixer and verify the launcher and playlist header report the same state for the selected track.
+  Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/playlist.rs::track_soloed`.
+- [ ] **Match docked and popped-out plugin theme palettes** [P2] [size:M] - make palette-aware and simple plugin editors render consistently in `rack_ui.rs` and their pop-out windows; avoid ignoring the palette or applying a second retint.
+  Done when: representative simple and palette-aware editor tests render the same expected theme colours docked and popped out.
+  Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §2; `crates/os-app/src/rack_ui.rs`, `crates/os-plugkit/src/simple.rs::Editor::paint`.
+- [ ] **Use a useful drag range for the launcher volume fader** [P2] [size:S] - the short launcher fader reuses the mixer fader's drag sensitivity; tune the launcher interaction locally without changing the main mixer control.
+  Done when: a regression test proves a drag over the visible launcher fader reaches a useful portion of its full range while the mixer fader retains its existing sensitivity.
+  Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/views/launcher.rs` volume hit region.
+- [ ] **Build FreqBat in the workspace without its obsolete editor** [P2] [size:M] - include `plugins/freqbat` in the workspace, remove its editor code that references unavailable UI APIs, and retain its DSP and tests so it can be built and tested independently.
+  Done when: `cargo test -p freqbat` passes and CI builds it; third-party notices remain consistent.
+  Source: todo P2 item "FreqBat is not built"; recommended un-park choice at todo.md lines 136-137 (build without an editor).
+- [ ] **Device wrapper strip controls in dock tiles** [P2] [size:M] - add the decided ON/PAN/VOL/PITCH/TRACK controls in a dedicated row between the tile header and editor body, wired through the device channel's existing control setters; omit RANGE in line with the project-wide range-removal plan.
+  Done when: a docked tile renders and edits each strip control and a regression test confirms changes reach the device channel without affecting pop-out behavior.
+  Source: todo ACTIVE Dock UI section, "Device wrapper strip in the tile top bar".
 - [ ] **Reusable HSV colour picker widget** [P2] [size:M] - roadmap §3.1: the palette is limited; build one picker widget (hue control + saturation/value area, arbitrary colours, preview before apply) that the track/clip/mixer colour menus can all open.
   Done when: the widget exists with a test that dragging it selects an arbitrary RGB and preview-then-apply round-trips; one menu uses it.
   Source: todo roadmap 2026-11-23 §3.1.
-- [ ] **Apply one colour to all selected playlist tracks** [P2] [size:S] - roadmap §4.1/4.2: Shift+click range selection already exists (`select_track`); the track header's colour entry should apply to every selected track, one undo step.
-  Done when: a test selects a range, applies a colour, all selected tracks change, and undo reverts all of them.
-  Source: todo roadmap 2026-11-23 §4.1-4.2.
+- [ ] **Apply one colour to all selected playlist tracks** [P2] [size:S] - apply to all selected tracks only when the right-clicked lane is inside the Shift+click range; otherwise colour just the clicked lane, in one undo step.
+  Done when: tests cover a selected lane bulk recolour, a click outside the selection affecting only itself, and one undo reverting the operation.
+  Source: todo roadmap 2026-11-23 §4.1-4.2; decision recorded at `e8627df64c92332a9f28b707929bdc8ad4964b5f`.
 - [ ] **Gradient track colouring** [P2] [size:M] - roadmap §4.3: with several tracks selected, take a start and an end colour and interpolate them across the selection in track order (build on the previous task's selection plumbing).
   Done when: a test with five tracks and two endpoint colours gets an even interpolation applied in track order, one undo step.
   Source: todo roadmap 2026-11-23 §4.3.
@@ -78,6 +102,15 @@ already in the tree — no tasks for those.
 - [ ] **Record knob automation into clips, first slice** [P3] [size:L] - In-flight list: "record into automation clips (clip curves + LFO exist)". First slice only: a knob drag on a mixer track during playback records into that track's automation clip.
   Done when: a test drags a knob during playback and the clip gains matching points, one undo step.
   Source: todo In flight / partial, "Automation".
+- [ ] **Replace the stale build-doc test total with a reproducible check** [P3] [size:S] - `docs/build.md` still says the os-app suite has 1081 tests; remove the fixed stale total or date it and document a command that obtains the current count.
+  Done when: the verification instructions no longer present 1081 as the current total and a reader can reproduce the count locally.
+  Source: `docs/build.md` §Verification; `docs/AUDIT-2026-11-22-fruitbat-deep.md` §5.
+- [ ] **Correct the clip launcher minimum-row documentation** [P3] [size:S] - `docs/clip-launcher.md` says `MIN_ROW = 22`, while `views/launcher.rs` currently defines `MIN_ROW = 44`.
+  Done when: the documented minimum matches the code and a search finds no stale 22 px launcher minimum.
+  Source: `docs/clip-launcher.md` §S3; `crates/os-app/src/views/launcher.rs:31`; deep audit §5.
+- [ ] **Clarify DAWproject import support in the README** [P3] [size:S] - the Features paragraph suggests other DAWs' project files are supported, but current DAWproject reading handles Fruitbat-authored archives only.
+  Done when: README states the current import boundary and does not imply third-party DAWproject files can already be opened.
+  Source: README.md Features; todo project-file status at lines 937-948.
 
 ## P0 - data loss and broken build
 
