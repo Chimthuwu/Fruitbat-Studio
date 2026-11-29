@@ -22,9 +22,10 @@ already in the tree — no tasks for those.
   Done when: a test plays a pattern note on a sampler channel and the pool carries the voice with its envelope through release.
   Source: todo OPEN TASKS envelope note, 2026-11-27 ("Sequenced notes on sampler channels still do not reach the pool").
   2026-11-29: `Engine::start_trigger` now feeds the voice pool for sampler (`own_tuning`) notes with no cut and releases it when the scheduled voice ends (`engine.rs`). Test `sequenced_sampler_note_stays_in_the_voice_pool_through_release` passes.
-- [ ] **Cover the grow/replace short-record write paths in patch_bytes** [P2] [size:S] - `crates/os-project/src/project.rs` (`patch_bytes`, ~line 2435): the 2026-11-27 reporting work covered the truncated case; its own note says writes that already grow or replace a short record are not covered.
+- [x] **Cover the grow/replace short-record write paths in patch_bytes** [P2] [size:S] - `crates/os-project/src/project.rs` (`patch_bytes`, ~line 2435): the 2026-11-27 reporting work covered the truncated case; its own note says writes that already grow or replace a short record are not covered.
   Done when: tests exercise both remaining paths and they report through `apply_reporting` like the truncated one.
   Source: todo OPEN TASKS "Report FLP short-record writes", 2026-11-27 note.
+  2026-11-29: added `patch_bytes_writes_a_change_that_fits_a_short_record` (fits/boundary/replace/no-op/drop branches) and `a_change_that_fits_a_shortened_record_is_written_and_not_reported` (a fitting change lands, apply_reporting reports nothing); both pass.
 - [ ] **Note-path Echo stage** [P2] [size:M] - `crates/os-app/src/note_fx.rs:706` has only Arp/Transpose/Chord; HANDOFF.md §6 "What is still open" documents the recipe for the other 14 MIDI FX (one `Stage` variant, its `*Values` + atomics, a branch in `Plugins::set_note_fx`, a params decoder next to `arp_values`). Lemon Echo is the first.
   Done when: `Stage::Echo` produces delayed repeats from the hosted plugin's parameters, composes in a chain with the other stages, and its tests pass.
   Source: HANDOFF.md §6.

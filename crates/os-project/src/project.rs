@@ -4901,6 +4901,62 @@ mod tests {
         assert!(lost[0].contains("event 219"), "{lost:?}");
     }
 
+    /// A change that still fits a shortened record is written there and reported as nothing; only a change the record
+    /// has no room for is reported (the inverse of the truncation test above). Pan writes at offset 0, which an 8-byte
+    /// record still holds, while pitch_cents (offset 8) is the change the test above reports.
+    #[test]
+    fn a_change_that_fits_a_shortened_record_is_written_and_not_reported() {
+        let mut file = create(&new_project()).unwrap();
+        for e in events_of_mut(&mut file).unwrap().iter_mut().filter(|e| e.id == id::CH_LEVELS) {
+            let d = e.data().unwrap()[..8].to_vec();
+            e.value = Value::var(d);
+        }
+        let mut p = load(&file).unwrap();
+        p.channels[0].pan = 0.5;
+        let report = apply_reporting(&p, &mut file).unwrap();
+        assert_eq!(report, Vec::<String>::new(), "a change that fits is not reported: {report:?}");
+        let levels = events_of(&file)
+            .unwrap()
+            .iter()
+            .find(|e| e.id == id::CH_LEVELS)
+            .and_then(Event::data)
+            .map(<[u8]>::to_vec)
+            .unwrap();
+        assert_eq!(
+            i32::from_le_bytes(levels[0..4].try_into().unwrap()),
+            ((0.5f64 + 1.0) * 6400.0).round() as i32,
+            "the change landed in the file"
+        );
+    }
+
+    /// `patch_bytes` writes a change that still fits a short record (its boundary inclusive), replaces only the bytes
+    /// its own field covers, and leaves a record already holding the value alone — the branches the reporting test
+    /// above does not reach.
+    #[test]
+    fn patch_bytes_writes_a_change_that_fits_a_short_record() {
+        // Fits exactly at the record's end.
+        let mut exact = Event::new(id::CH_LEVELS, Value::var(vec![0u8; 4]));
+        patch_bytes(&mut exact, 0, &7u32.to_le_bytes());
+        assert_eq!(exact.data(), Some([7u8, 0, 0, 0].as_slice()), "a change filling the record fits");
+
+        // Replaces only the bytes its own field covers; the rest is kept.
+        let mut within = Event::new(id::CH_LEVELS, Value::var(vec![0u8; 12]));
+        patch_bytes(&mut within, 4, &9u32.to_le_bytes());
+        assert_eq!(within.data(), Some([0u8, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0].as_slice()));
+
+        // Already matching: nothing is written.
+        let before = Event::new(id::CH_LEVELS, Value::var(vec![0u8; 4]));
+        let mut same = before.clone();
+        patch_bytes(&mut same, 0, &0u32.to_le_bytes());
+        assert_eq!(same, before, "a record already holding the value is untouched");
+
+        // One byte short of the change: left unwritten.
+        let mut short = Event::new(id::CH_LEVELS, Value::var(vec![0u8; 3]));
+        let was = short.clone();
+        patch_bytes(&mut short, 0, &7u32.to_le_bytes());
+        assert_eq!(short, was, "a change with no room is left unwritten");
+    }
+
     /// A sample channel's start, length, loop options and precomputed effects are read in the file's units (spec:
     /// audio/precomputed-effects.md "Settings"); writing the project back leaves their events as they were.
     #[test]
