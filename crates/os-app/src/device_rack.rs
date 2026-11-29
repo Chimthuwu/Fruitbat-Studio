@@ -2192,6 +2192,53 @@ mod tests {
         assert_eq!(again.name, "My FX", "the rack reads the slot's new name");
     }
 
+    /// Lemon Delay's tile paints the plugin's own editor in the dock (not the generic parameter grid): with the
+    /// editor's parameters cached, its controls land in the tile body as live RackAct hits.
+    #[test]
+    fn a_docked_delay_tile_paints_its_own_editor() {
+        let Ok(mut c) = os_ui::Canvas::new(1600, 900, 1.0) else { return };
+        let mut app = app();
+        crate::playlist::run(&mut app, crate::playlist::Cmd::TrackMode(0, crate::track_links::Mode::LinearMidi));
+        let strip = app.state.project.tracks.last().unwrap().mixer_strip;
+        crate::mixer::track_mut(&mut app.state, strip).unwrap().slots[0] =
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Lemon Delay".into(), state: Vec::new() });
+        let key = crate::plugins::fx_key(strip, 0);
+        let ui = crate::rack_ui::ui("Lemon Delay").expect("Delay's dock editor");
+        let params: Vec<RackParam> = ui
+            .settings()
+            .iter()
+            .enumerate()
+            .map(|(i, (id, pname))| RackParam {
+                id: id.parse().unwrap_or(i as u32),
+                name: pname.clone(),
+                group: String::new(),
+                value: 0.5,
+                text: String::new(),
+                plain: 1.0,
+                min: 0.0,
+                max: 2.0,
+                toggle: false,
+            })
+            .collect();
+        app.state.device_rack_params.insert(key, params);
+        app.state.device_rack_names.insert(key, "Lemon Delay".into());
+        app.paint(&mut c, None);
+        let (d, tile) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Fx(..)))
+            .expect("the Delay tile");
+        assert_eq!(d.name, "Lemon Delay");
+        let body = os_ui::Rect::new(tile.x, tile.y + TILE_HEAD, tile.w, tile.h - TILE_HEAD);
+        let hits = app
+            .hits
+            .iter()
+            .filter(|h| {
+                matches!(h.action, Action::DeviceRack(RackAct::ParamSet { key: k, .. }) if k == key) && body.contains(h.rect.cx(), h.rect.cy())
+            })
+            .count();
+        assert!(hits > 4, "Delay's own controls are live in the dock, not a generic panel: {hits} hits");
+    }
+
     /// The modulator editor opens directly above its slot (and may stand over the browser), not at a remembered
     /// screen position.
     #[test]

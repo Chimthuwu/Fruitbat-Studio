@@ -90,9 +90,10 @@ already in the tree — no tasks for those.
   Done when: grep finds no `pin_window`, `cargo test -p os-app` passes.
   Source: HANDOFF.md §2.
   2026-11-29: removed `Plugins::pin_window`, the `pinned` state and its `set_pinned`/`pinned` backends (win32, x11, cocoa), the chrome-free `size()`/`area_y()` branches, the wheel-forwarding and win32 drag/clip special cases, and the pinned-frame test. `cargo test -p os-app --bin lemonstudio`: 1285 passed / 0 failed / 62 ignored, including the rack's pop-out/dock tests.
-- [ ] **Lemon Delay renders its real UI docked** [P3] [size:M] - it still falls back to the generic panel in the tile (this file's ACTIVE section): fix the fit check or provide a compact variant.
+- [x] **Lemon Delay renders its real UI docked** [P3] [size:M] - it still falls back to the generic panel in the tile (this file's ACTIVE section): fix the fit check or provide a compact variant.
   Done when: the docked tile paints Lemon Delay's own editor (or a compact variant of it) — same test pattern as the other tiles' editor assertions.
   Source: todo ACTIVE Dock UI section, "Lemon Delay still shows generic UI in the dock".
+  2026-11-30: verified already in the tree — `rack_ui::ui("Lemon Delay")` maps to `Ui::Delay` and `controls` picks that editor before the generic grid, with its width derived from `view::W/H` and its body stretched to the tile. New tile-level test `a_docked_delay_tile_paints_its_own_editor` asserts the Delay controls are live in the tile body (5+ ParamSet hits); passes.
 - [ ] **Parametric EQ dock slim-down** [P3] [size:M] - remove the right-hand fader bank from the docked EQ view (pop-out keeps it); the FREQ knob row and band handles stay docked (this file's ACTIVE section).
   Done when: the docked view paints without the fader bank and the popped-out editor still has it.
   Source: todo ACTIVE Dock UI section, "Parametric EQ dock UI slim-down".
@@ -585,9 +586,8 @@ exact file:line refs (rack_ui.rs size/fit logic, kit/eq.rs, kit/lemon.rs, kit/in
 - [x] **Device rename missing.** The tile context menu has no Rename — add it (same UX as the arranger's
       audio-clip rename: inline edit on the device name, written back to the device/plugin state). Built 2026-11-30
       for instrument and FX tiles; see the checked item at the top of this file.
-- [ ] **Lemon Delay still shows generic UI in the dock** — likely its editor fails the fit check (too big for the
-      tile) and falls back to the generic panel. Fix the fit logic / provide a compact variant so it renders its
-      real UI docked.
+- [x] **Lemon Delay still shows generic UI in the dock** — verified 2026-11-30 that the docked tile uses
+      `Ui::Delay` and paints its own live controls; new test `a_docked_delay_tile_paints_its_own_editor`.
 - [ ] **Parametric EQ dock UI slim-down.** The docked EQ must fit comfortably: remove the right-hand fader bank
       from the docked view entirely (see screenshot — the 8 vertical dB faders) — those stay available via
       pop-out only. The FREQ knob row and band handles stay docked.
