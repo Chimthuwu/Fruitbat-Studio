@@ -114,9 +114,10 @@ already in the tree — no tasks for those.
   Done when: the panel lists the bundled entries and a test parses the bundled JSON.
   Source: todo Import queue, "Community feature voting" item 1.
   2026-11-30: `crates/os-app/changelog.json` is compiled in with `include_str!` (decision checkpoint `c96583d`); `crates/os-app/src/changelog.rs` parses it with serde and paints an overlay panel, opened from HELP ▸ Changelog... (no network). Esc / Close dismiss. Tests `the_bundled_changelog_parses_and_has_notes` and `the_help_menu_opens_and_closes_the_panel` pass; full os-app suite 1304 passed / 0 failed / 62 ignored.
-- [ ] **.als reader spike** [P3] [size:M] - Interop queue: Ableton Live sets are gzip+XML. Build a minimal format-level reader against a hand-made gzip XML fixture (tempo, track names, clip names), citing abletoolz/dawtool as format references only (clean-room).
+- [x] **.als reader spike** [P3] [size:M] - Interop queue: Ableton Live sets are gzip+XML. Build a minimal format-level reader against a hand-made gzip XML fixture (tempo, track names, clip names), citing abletoolz/dawtool as format references only (clean-room).
   Done when: a test reads a fixture's tempo and track names into a struct, and a short doc records the format notes.
   Source: todo Interop research queue, "Read .als".
+  2026-11-30: new `crates/os-app/src/als_reader.rs` (decision checkpoint `35e3ccf`) reads gzip (`flate2`, already in the lockfile) → bounded XML scan → `Set { tempo, tracks: Vec<Track { name, clips }> }`; no UI wiring or project import. `a_hand_made_gzip_live_set_reads_tempo_tracks_and_clips` passes. `docs/als-format-notes.md` records the container/paths and lists abletoolz (MPL-2.0), dawtool, suhina-daw and Qpai as data-only format references.
 - [ ] **Record knob automation into clips, first slice** [P3] [size:L] - In-flight list: "record into automation clips (clip curves + LFO exist)". First slice only: a knob drag on a mixer track during playback records into that track's automation clip.
   Done when: a test drags a knob during playback and the clip gains matching points, one undo step.
   Source: todo In flight / partial, "Automation".

@@ -3245,6 +3245,7 @@ dependencies = [
  "cpal",
  "crossbeam-queue",
  "flacenc",
+ "flate2",
  "jpeg-decoder",
  "lemon-3x-osc",
  "lemon-arp",

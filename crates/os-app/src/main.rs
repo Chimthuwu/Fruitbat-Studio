@@ -13,6 +13,7 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
 mod app;
+mod als_reader;
 mod arrange;
 mod audio_clipboard;
 mod help_links;
