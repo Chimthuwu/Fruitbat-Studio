@@ -6956,6 +6956,29 @@ mod tests {
         assert_eq!(row(&app.state, tempo), MASTER_ROW);
     }
 
+    #[test]
+    fn orphan_automation_stays_unassigned_after_mixer_reorder() {
+        use os_model::target;
+        let mut app = App::new(None);
+        app.empty_project();
+        let orphan_strip = 3;
+        let original = target::mixer(orphan_strip, target::MIXER_VOLUME);
+        app.state.playlist.range = Some((0, 384));
+        let channel = create_automation(&mut app.state, original, "Orphan", 0.5);
+        assert_eq!(crate::track_links::track_of_target(&app.state, original), None);
+        assert_eq!(home_row(&app.state, channel), Some(MASTER_ROW));
+
+        crate::mixer::run(&mut app, crate::mixer::MCmd::MoveLeft(orphan_strip));
+        let moved = target::mixer(orphan_strip - 1, target::MIXER_VOLUME);
+        let automation = app.state.project.automation(channel).unwrap();
+        assert_eq!(automation.targets, [moved], "the target follows its mixer strip");
+        assert_eq!(crate::track_links::track_of_target(&app.state, moved), None, "it never binds to the displaced track");
+        assert_eq!(home_row(&app.state, channel), Some(MASTER_ROW));
+        let clip = clips(&app.state).iter().find(|clip| clip.source == ClipSource::Channel(channel)).unwrap();
+        assert_eq!(clip.track, MASTER_ROW);
+        assert!(Rows::new(&app.state).unassigned.is_some(), "the orphan remains discoverable in the Unassigned group");
+    }
+
     fn entry<'a>(m: &'a Popup, label: &str) -> &'a PItem {
         m.items.iter().find(|i| i.label == label && !i.head).expect(label)
     }

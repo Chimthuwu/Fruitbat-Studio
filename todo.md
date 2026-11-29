@@ -42,9 +42,10 @@ already in the tree — no tasks for those.
   Done when: a validator reports a deliberately inconsistent track/link fixture and accepts valid Linear, Bus and Classic fixtures.
   Source: `docs/unified-track-audit.md` §"Bounded follow-up sequence" item 1.
   2026-11-30: added read-only `track_links::relationship_errors`; it checks owned lanes/strips/channels, MIDI routing and every arrangement's link parity while allowing Bus tracks and unbound Classic links. `relationship_validator_checks_linear_links_and_legacy_exceptions` passes.
-- [ ] **Keep orphan automation targets discoverable after mixer reorders** [P2] [size:M] - preserve unresolved or unassigned targets in the Unassigned/master group rather than silently binding them to a different track after a mixer reorder.
+- [x] **Keep orphan automation targets discoverable after mixer reorders** [P2] [size:M] - preserve unresolved or unassigned targets in the Unassigned/master group rather than silently binding them to a different track after a mixer reorder.
   Done when: a regression test reorders mixer tracks and confirms an unresolved target remains visible in Unassigned and never resolves to another track.
   Source: `docs/unified-track-audit.md` rows "Automation targets and bound lanes" and §"Bounded follow-up sequence" item 5.
+  2026-11-30: added `orphan_automation_stays_unassigned_after_mixer_reorder`; it verifies an automation target on an unowned insert follows that insert's new index, stays unresolved, and its clip remains in the Unassigned/master band. Focused test passes.
 - [ ] **Show mixer solo state in the launcher header** [P2] [size:S] - `playlist::track_soloed` currently reads only `s.playlist.solo`, unlike the playlist header's Linear-mode mixer-strip solo state; make the launcher LED use the same effective state.
   Done when: tests cover solo toggles from playlist and mixer and verify the launcher and playlist header report the same state for the selected track.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/playlist.rs::track_soloed`.
