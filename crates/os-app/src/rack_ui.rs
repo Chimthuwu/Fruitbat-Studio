@@ -397,7 +397,9 @@ impl Ui {
                     extra: &extra,
                     spectrum: None,
                     rate: 48_000.0,
-                    faders: matches!(view, TileView::Eq { faders: true }),
+                    // The dock never shows the right-hand fader bank (roadmap §4 / ACTIVE Dock UI): that belongs to
+                    // the plugin's own popped-out window. The FREQ row and band handles remain in this painting.
+                    faders: false,
                 };
                 let st = lemon_parametric_eq_2::view::ViewState::default();
                 let mut out = Vec::new();
@@ -1415,6 +1417,42 @@ mod tests {
             px.dedup();
             assert!(px.len() > 8, "{name} paints its editor, not a flat colour: {} shades", px.len());
         }
+    }
+
+    /// The docked EQ painter ignores the cached faders flag: the bank is only in the plugin's own window, while the
+    /// graph tokens (band handles) still report hits.
+    #[test]
+    fn the_docked_eq_never_paints_its_fader_bank() {
+        let ui = ui("Lemon Parametric EQ").unwrap();
+        let params: Vec<RackParam> = ui
+            .settings()
+            .iter()
+            .enumerate()
+            .map(|(i, (id, pname))| RackParam {
+                id: id.parse().unwrap_or(i as u32),
+                name: pname.clone(),
+                group: String::new(),
+                value: 0.5,
+                text: String::new(),
+                plain: 1.0,
+                min: 0.0,
+                max: 2.0,
+                toggle: false,
+            })
+            .collect();
+        let (w, h) = ui.pixels(1.0);
+        let paint = |faders: bool| {
+            let mut c = Canvas::new(w, h, 1.0).expect("a canvas");
+            let hits = ui.paint_into(&mut c, &params, &TileView::Eq { faders }, &Plugins::default(), 0);
+            let mut px = vec![0u32; (w * h) as usize];
+            c.copy_to_xrgb(&mut px);
+            (hits, px)
+        };
+        let (hits, px) = paint(false);
+        let (fader_hits, fader_px) = paint(true);
+        assert_eq!(hits, fader_hits, "the flag cannot add dock controls");
+        assert_eq!(px, fader_px, "the flag cannot add bank pixels");
+        assert!(hits.iter().any(|(_, id, _)| *id == EDITOR_EQ_TOKEN), "band handles stay docked");
     }
 
     /// The values a tile draws are read through the editor's ids: a setting finds its hosted parameter by name,

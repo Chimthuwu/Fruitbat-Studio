@@ -360,12 +360,10 @@ fn tile_paint(ui: &mut Ui, s: &State, plugins: &Plugins, i: usize, d: Device, ti
     // gives up the room it takes.
     let flip = Rect::new(popout.x - 22.0, cy - 9.5, 19.0, 19.0);
     let drum = d.key.is_some_and(|_| matches!(crate::rack_ui::ui(plugin_name(s, &d)), Some(crate::rack_ui::Ui::Drum)));
-    // The EQ's dock hides its fader bank by default; its header button reveals it in place.
-    let eq = d.key.is_some_and(|_| matches!(crate::rack_ui::ui(plugin_name(s, &d)), Some(crate::rack_ui::Ui::Eq)));
     // The button cluster's left edge — the drum's flip or the pop-out alone. A docked editor keeps its own page
     // strip in the body (the Trio and Sampler both do), so the tile adds no page buttons here. The channel's
     // PAN / VOL / PITCH moved out of this header into the wrapper strip below it.
-    let cluster = tile.right() - if drum { 66.0 } else { 44.0 } - if eq { 56.0 } else { 0.0 };
+    let cluster = tile.right() - if drum { 66.0 } else { 44.0 };
     let room = cluster - 6.0 - (tile.x + 24.0);
     if meridian {
         ui.c.text_clip(os_ui::Font::condensed(12, 4).bold(), tile.x + 28.0, cy - 8.0, room.max(12.0), t.text, &d.name.to_uppercase());
@@ -424,19 +422,6 @@ fn tile_paint(ui: &mut Ui, s: &State, plugins: &Plugins, i: usize, d: Device, ti
         )
     {
         ui.c.text(fnt(13.0), menu.x, menu.y, t.text, "v");
-    }
-    // The EQ's fader-bank drawer: hidden in the dock unless this is on. The pop-out always shows the full editor.
-    if eq {
-        let key = d.key.unwrap();
-        let on = matches!(s.rack_ui_cache.borrow().view(&key), Some(crate::rack_ui::TileView::Eq { faders: true }));
-        let b = Rect::new(tile.right() - 100.0, cy - 8.0, 52.0, 16.0);
-        let hov = ui.hit(
-            b,
-            Action::DeviceRack(RackAct::EditorFaders { key }),
-            if on { "Hide the EQ's fader bank" } else { "Show the EQ's fader bank" },
-        );
-        ui.c.fill_rrect(b, 3.0, if on { t.accent.with_alpha(150) } else if hov { t.s(0x333a3e) } else { t.s(0x252a2d) });
-        ui.c.text_center(fnt(9.0), b, if on { t.glyph } else { t.text_dim }, "FADERS");
     }
     // A channel tile's wrapper strip sits between the header and the editor: ON / PAN / VOL / PITCH / TRACK.
     let full_body = body(tile);

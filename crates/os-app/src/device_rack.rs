@@ -545,8 +545,6 @@ pub enum RackAct {
     EditorTab { key: usize, n: u8 },
     EditorSubTab { key: usize, n: u8 },
     EditorBank { key: usize, n: u8 },
-    /// Lemon Parametric EQ's dock: show / hide its fader bank.
-    EditorFaders { key: usize },
     EditorPad { key: usize, n: u8 },
     /// The drum instrument's interface: the step programmer or the performance pads.
     EditorMode { key: usize, mode: crate::rack_ui::DrumMode },
@@ -842,14 +840,6 @@ pub fn run(app: &mut App, act: RackAct) {    match act {
             if let Some(e) = app.state.rack_ui_cache.borrow_mut().get_mut(&key) {
                 if let crate::rack_ui::TileView::Trio(v) = &mut e.view {
                     v.sub = n;
-                }
-            }
-            app.invalidate();
-        }
-        RackAct::EditorFaders { key } => {
-            if let Some(e) = app.state.rack_ui_cache.borrow_mut().get_mut(&key) {
-                if let crate::rack_ui::TileView::Eq { faders } = &mut e.view {
-                    *faders = !*faders;
                 }
             }
             app.invalidate();
@@ -3325,19 +3315,26 @@ mod tests {
         assert_ne!(app.state.mod_cursor, Some(slot), "the modulator moved");
     }
 
-    /// The EQ's dock starts without its fader bank; its header button flips that state both ways.
+    /// The EQ's dock has no fader-bank entry point at all: the bank lives in the plugin's own popped-out window,
+    /// while the FREQ row and band tokens stay docked.
     #[test]
-    fn the_eq_faders_start_hidden_and_toggle() {
-        let mut app = app();
-        app.state.rack_ui_cache.borrow_mut().ensure(&0, crate::rack_ui::Ui::Eq);
-        let faders = |app: &crate::app::App| {
-            matches!(app.state.rack_ui_cache.borrow().view(&0), Some(crate::rack_ui::TileView::Eq { faders: true }))
-        };
-        assert!(!faders(&app), "the dock opens on the graph, not the fader bank");
-        run(&mut app, RackAct::EditorFaders { key: 0 });
-        assert!(faders(&app));
-        run(&mut app, RackAct::EditorFaders { key: 0 });
-        assert!(!faders(&app));
+    fn the_eq_dock_has_no_fader_bank_button() {
+        let Ok(mut c) = os_ui::Canvas::new(1600, 900, 1.0) else { return };
+        let mut app = full_chain_app();
+        let strip = app.state.project.tracks.last().unwrap().mixer_strip;
+        crate::mixer::track_mut(&mut app.state, strip).unwrap().slots[0] =
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Lemon Parametric EQ".into(), state: Vec::new() });
+        app.paint(&mut c, None);
+        assert!(
+            !app.hits.iter().any(|h| h.hint.contains("fader bank")),
+            "no tile control opens the EQ's fader bank in the dock"
+        );
+        let key = crate::plugins::fx_key(strip, 0);
+        app.state.rack_ui_cache.borrow_mut().ensure(&key, crate::rack_ui::Ui::Eq);
+        assert!(
+            matches!(app.state.rack_ui_cache.borrow().view(&key), Some(crate::rack_ui::TileView::Eq { faders: false })),
+            "the dock's cached EQ view never turns the bank on"
+        );
     }
 
     /// Each device tile's header carries a wrench (right of the v menu): it pops that device's editor out to its

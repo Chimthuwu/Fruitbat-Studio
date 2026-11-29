@@ -94,9 +94,10 @@ already in the tree — no tasks for those.
   Done when: the docked tile paints Lemon Delay's own editor (or a compact variant of it) — same test pattern as the other tiles' editor assertions.
   Source: todo ACTIVE Dock UI section, "Lemon Delay still shows generic UI in the dock".
   2026-11-30: verified already in the tree — `rack_ui::ui("Lemon Delay")` maps to `Ui::Delay` and `controls` picks that editor before the generic grid, with its width derived from `view::W/H` and its body stretched to the tile. New tile-level test `a_docked_delay_tile_paints_its_own_editor` asserts the Delay controls are live in the tile body (5+ ParamSet hits); passes.
-- [ ] **Parametric EQ dock slim-down** [P3] [size:M] - remove the right-hand fader bank from the docked EQ view (pop-out keeps it); the FREQ knob row and band handles stay docked (this file's ACTIVE section).
+- [x] **Parametric EQ dock slim-down** [P3] [size:M] - remove the right-hand fader bank from the docked EQ view (pop-out keeps it); the FREQ knob row and band handles stay docked (this file's ACTIVE section).
   Done when: the docked view paints without the fader bank and the popped-out editor still has it.
   Source: todo ACTIVE Dock UI section, "Parametric EQ dock UI slim-down".
+  2026-11-30: dock painter now always passes `faders: false` (checkpoint `2ab450b`); the tile header's FADERS button and `RackAct::EditorFaders` were removed, while the plugin's own popped-out window keeps its full editor. `the_docked_eq_never_paints_its_fader_bank` checks identical hits/pixels with either cached flag and band tokens still live; `the_eq_dock_has_no_fader_bank_button` checks the tile. Full os-app suite 1300 passed / 0 failed / 62 ignored.
 - [ ] **Rack geometry in prefs/session** [P3] [size:S] - persist the device rack's height and collapsed state in prefs/session (no new `.lemon` data, per this file's Device Rack polish list).
   Done when: a prefs round-trip test restores both after a restart.
   Source: todo Device Rack — Remaining Polish.
@@ -588,9 +589,9 @@ exact file:line refs (rack_ui.rs size/fit logic, kit/eq.rs, kit/lemon.rs, kit/in
       for instrument and FX tiles; see the checked item at the top of this file.
 - [x] **Lemon Delay still shows generic UI in the dock** — verified 2026-11-30 that the docked tile uses
       `Ui::Delay` and paints its own live controls; new test `a_docked_delay_tile_paints_its_own_editor`.
-- [ ] **Parametric EQ dock UI slim-down.** The docked EQ must fit comfortably: remove the right-hand fader bank
-      from the docked view entirely (see screenshot — the 8 vertical dB faders) — those stay available via
-      pop-out only. The FREQ knob row and band handles stay docked.
+- [x] **Parametric EQ dock UI slim-down.** The docked EQ never shows the right-hand fader bank (2026-11-30);
+      the FREQ knob row and band handles stay docked, and the pop-out keeps the full editor. See the checked item
+      at the top of this file.
 - [ ] **Fit Lemon Trio, Lemon Drum Sampler and Lemon Slicer comfortably in the rack tile.** Per-device compact
       variants: Trio = fit as-is (audit what's overflowing); Drum Sampler = dock shows ONLY the 16 pads; right
       clicking a pad opens a popout window with that pad's controls (tune/decay/level/etc.); Slicer = compact
@@ -1255,3 +1256,4 @@ After implementing the above changes:
 - 2026-11-30 — How should the reusable HSV picker be built and wired to colour menus? Chose: a new `color_picker` module with preview-then-Apply and the track header's Color ▸ Custom... as its first consumer; leave the theme picker alone for now. Checkpoint SHA: `1ba6d91`.
 - 2026-11-30 — How are a track gradient's two endpoints chosen and interpolated? Chose: Color ▸ Gradient... opens the shared picker twice (start then end) and applies inclusive linear RGB steps across the selected lanes in one undo step. Checkpoint SHA: `4bc090e`.
 - 2026-11-30 — Which device tiles get Rename and where do the names go? Chose: instrument tiles rename the channel, FX tiles rename the mixer slot, using the existing inline edit and undo paths; no new name fields for MIDI FX / containers. Checkpoint SHA: `64acf66`.
+- 2026-11-30 — Should the docked EQ keep its opt-in FADERS button? Chose: no — dock always paints without the bank, pop-out keeps it; checkpoint SHA: `2ab450b`.
