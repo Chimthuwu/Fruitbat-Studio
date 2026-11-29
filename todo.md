@@ -82,9 +82,10 @@ already in the tree — no tasks for those.
   Done when: a test renames a device tile and the name survives a re-open of the rack.
   Source: todo ACTIVE Dock UI section, "Device rename missing".
   2026-11-30: instrument and FX tile menus now have Rename (decision checkpoint `64acf66`), opening the app's inline `TextEdit` via `EditTarget::DeviceName`; commit writes the channel name (`Region::Channel`) or the mixer slot name (`Region::Project`) in one undo step. `chain` now reads FX names from `mixer.slot_names`, so a renamed slot survives a rack repaint/reopen. `a_tile_rename_writes_back_and_survives_reopening_the_rack` passes; full os-app suite 1298 passed / 0 failed / 62 ignored.
-- [ ] **Rack drag-to-reorder** [P2] [size:M] - `RackAct::Reorder` and its test exist but no drag in `crates/os-app/src/views/device_rack.rs` emits it (2026-11-27 note in this file). Wire a tile-header drag (or a dedicated handle) to emit `Reorder`.
+- [x] **Rack drag-to-reorder** [P2] [size:M] - `RackAct::Reorder` and its test exist but no drag in `crates/os-app/src/views/device_rack.rs` emits it (2026-11-27 note in this file). Wire a tile-header drag (or a dedicated handle) to emit `Reorder`.
   Done when: dragging a tile past a neighbour reorders the chain and the existing Reorder test still passes.
   Source: todo Device Rack — Remaining Polish, 2026-11-27 note.
+  2026-11-30: already implemented through the slot-aware path — the tile header's `RackAct::TilePress` starts `Drag::DeviceRackTile`, the move updates the drop highlight, and release calls `tile_drop`, which reorders MIDI FX slots and moves FX through adjacent `SlotMove`s (automation and remapping follow); the generic `RackAct::Reorder` stays for keyboard/menu callers. `drag_reorders_with_drop_highlight_state` and `reorder_moves_effects_and_midi_fx` pass; full os-app suite green.
 - [x] **Remove the dead pin-window machinery** [P3] [size:S] - `Plugins::pin_window` (`crates/os-app/src/plugins.rs:1749`) has no callers and HANDOFF.md §2 says it is "kept only until someone decides to delete it". Delete `pin_window`, the `pinned` chrome-free `size()`/`area_y()` special cases and their test; pop-out and the in-canvas tiles must be unaffected.
   Done when: grep finds no `pin_window`, `cargo test -p os-app` passes.
   Source: HANDOFF.md §2.
@@ -838,8 +839,10 @@ For each:
 - [ ] `.lemon`-only data; Classic never shows MIDI FX slots
 
 ## Device Rack — Remaining Polish
-- [ ] Wire drag-to-reorder in `views/device_rack.rs` → `MoveEffect` command
-  (2026-11-27: `RackAct::Reorder` and its test exist, but no drag in `views/device_rack.rs` emits it.)
+- [x] Wire drag-to-reorder in `views/device_rack.rs` → `MoveEffect` command
+  (2026-11-30: verified already wired via `TilePress` → `Drag::DeviceRackTile` → `tile_drop` /
+  `midi_fx::reorder` / adjacent `SlotMove`s; tests `drag_reorders_with_drop_highlight_state` and
+  `reorder_moves_effects_and_midi_fx` pass.)
 - [ ] Dedicated drag handle on each tile header
 - [ ] Focus delegation to plugin editors (global keyboard rules already in `app::act`)
 - [ ] Container-nesting seam: `DeviceKind::Container` in chain for future Instrument Rack / Drum Machine step sequencer

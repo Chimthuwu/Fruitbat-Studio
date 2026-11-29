@@ -523,8 +523,9 @@ pub enum RackAct {
     /// The device rack's "＋ Add" header button: open the device-rack plugin browser (native plugins first).
     #[allow(dead_code)] // Superseded by `Add`'s plugin palette; kept for the merged browser wiring.
     AddDevice,
-    /// Reorder a device: move it from index `from` to index `to`.
-    #[allow(dead_code)] // Constructed by the view layer once drag-to-reorder is wired up.
+    /// Reorder a device: move it from index `from` to index `to` (keyboard / menu path; a pointer drag uses
+    /// [`tile_drop`], which keeps FX in their slots and MIDI FX in theirs).
+    #[allow(dead_code)] // Constructed by tests and keyboard/menu callers; pointer drags use `tile_drop`.
     Reorder { from: usize, to: usize },
     /// An overflow stepper (the header's ‹ ›): scroll the chain by one tile (negative = left).
     ScrollBy(f32),
