@@ -49,9 +49,10 @@ already in the tree — no tasks for those.
 - [ ] **Rack drag-to-reorder** [P2] [size:M] - `RackAct::Reorder` and its test exist but no drag in `crates/os-app/src/views/device_rack.rs` emits it (2026-11-27 note in this file). Wire a tile-header drag (or a dedicated handle) to emit `Reorder`.
   Done when: dragging a tile past a neighbour reorders the chain and the existing Reorder test still passes.
   Source: todo Device Rack — Remaining Polish, 2026-11-27 note.
-- [ ] **Remove the dead pin-window machinery** [P3] [size:S] - `Plugins::pin_window` (`crates/os-app/src/plugins.rs:1749`) has no callers and HANDOFF.md §2 says it is "kept only until someone decides to delete it". Delete `pin_window`, the `pinned` chrome-free `size()`/`area_y()` special cases and their test; pop-out and the in-canvas tiles must be unaffected.
+- [x] **Remove the dead pin-window machinery** [P3] [size:S] - `Plugins::pin_window` (`crates/os-app/src/plugins.rs:1749`) has no callers and HANDOFF.md §2 says it is "kept only until someone decides to delete it". Delete `pin_window`, the `pinned` chrome-free `size()`/`area_y()` special cases and their test; pop-out and the in-canvas tiles must be unaffected.
   Done when: grep finds no `pin_window`, `cargo test -p os-app` passes.
   Source: HANDOFF.md §2.
+  2026-11-29: removed `Plugins::pin_window`, the `pinned` state and its `set_pinned`/`pinned` backends (win32, x11, cocoa), the chrome-free `size()`/`area_y()` branches, the wheel-forwarding and win32 drag/clip special cases, and the pinned-frame test. `cargo test -p os-app --bin lemonstudio`: 1285 passed / 0 failed / 62 ignored, including the rack's pop-out/dock tests.
 - [ ] **Lemon Delay renders its real UI docked** [P3] [size:M] - it still falls back to the generic panel in the tile (this file's ACTIVE section): fix the fit check or provide a compact variant.
   Done when: the docked tile paints Lemon Delay's own editor (or a compact variant of it) — same test pattern as the other tiles' editor assertions.
   Source: todo ACTIVE Dock UI section, "Lemon Delay still shows generic UI in the dock".

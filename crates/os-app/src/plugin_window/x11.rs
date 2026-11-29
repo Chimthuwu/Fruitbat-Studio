@@ -299,20 +299,6 @@ impl FrameWindow {
         self.f.state.borrow().detached
     }
 
-    /// Pinned into a device-rack tile: the frame is exactly the editor and the tile supplies the header.
-    pub fn pinned(&self) -> bool {
-        self.f.state.borrow().pinned
-    }
-
-    /// Marks the window as living in a device-rack tile: the frame is then exactly the editor, the app places it, and
-    /// a title-bar drag does nothing (spec model/track-model.md §7).
-    pub fn set_pinned(&self, on: bool) {
-        if self.f.state.borrow().pinned != on {
-            self.f.state.borrow_mut().pinned = on;
-            self.f.layout();
-        }
-    }
-
     /// Moves the docked window's top-left to `(x, y)` in the main window (physical px); a detached one stays.
     pub fn move_to(&self, x: i32, y: i32) {
         let f = &self.f;

@@ -247,7 +247,7 @@ pub enum FrameEvent {
     /// The frame's edges were dragged: the plugin's editor should take this content size (logical px). Only for a
     /// plugin that said it may be resized (host link `Resizable`; spec: plugins/host-link.md).
     Resize(u32, u32),
-    /// The wheel turned over an embedded (pinned) frame and its controls did not take it: the app scrolls what is
+    /// The wheel turned over an embedded frame and its controls did not take it: the app scrolls what is
     /// under the tile — the device rack's chain (up = left, as the mixer's). `notches` (up positive).
     #[cfg_attr(not(windows), allow(dead_code))]
     Wheel(f32),
@@ -333,9 +333,6 @@ struct State {
     clip: Option<([i32; 4], Vec<[i32; 4]>)>,
     /// The clip last applied (window rect, workspace, covering rects), so unchanged clips are not reset.
     clip_key: Option<Vec<i32>>,
-    /// The window lives in a device-rack tile: the app places it, and a drag on its title bar does nothing
-    /// (Lemon Studio's design: spec model/track-model.md §7).
-    pinned: bool,
 }
 
 impl State {
@@ -364,7 +361,6 @@ impl State {
             detached,
             clip: None,
             clip_key: None,
-            pinned: false,
         }
     }
 
@@ -416,13 +412,6 @@ impl State {
         }
     }
     fn size(&self) -> (f32, f32) {
-        // Pinned into a device-rack tile the frame carries no chrome of its own: the tile's header (name, LED,
-        // menu) is what the user reads, so the frame is exactly the editor — the tile body. With title/strip/border
-        // the frame was `tile + chrome` wide and tall, so `pin_window` put it over the tile and the editor was
-        // pushed out of it — the rack showed a blank dark body instead of the plugin's own UI.
-        if self.pinned {
-            return self.editor;
-        }
         let (w, h) = self.shown();
         (w + 2.0 * BORDER, self.area_y() + h + BORDER)
     }
@@ -437,10 +426,6 @@ impl State {
     }
     /// Top of the editor (below the strip, or the title bar, and the editor's 1 px outline).
     fn area_y(&self) -> f32 {
-        // Pinned: no title bar or strip sits above the editor (see `size`); the tile header lives above the frame.
-        if self.pinned {
-            return 0.0;
-        }
         TITLE_H + if self.strip { STRIP_H } else { 0.0 } + 1.0
     }
 }
@@ -1156,13 +1141,6 @@ impl State {
             self.box_hint = Some(k);
             return Reply::Repaint;
         }
-        // Over the editor itself: the plugin's own UI keeps the wheel when the window floats; embedded in the
-        // rack (pinned), the editor's surface is the rack's body — pass the wheel on so the rack's chain scrolls
-        // instead of being swallowed by the editor's HWND.
-        if self.pinned {
-            self.events.push(FrameEvent::Wheel(notches));
-            os_clap::wake();
-        }
         Reply::None
     }
 
@@ -1309,22 +1287,6 @@ mod tests {
     fn state(strip: bool, target: &str) -> State {
         let info = ChannelInfo { name: "Keys".into(), target: target.into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: Some(Default::default()), icon: None };
         State { strip, ..State::new(info, (480.0, 270.0), false) }
-    }
-
-    /// A device-rack tile pins the frame to the tile's body: the frame IS the editor (no border, no title or
-    /// strip above it — the tile's own header supplies those), so `pin_window` can't push the editor out of the
-    /// tile. With the floating window's chrome the frame was `tile + chrome` wide and tall, so the editor sat
-    /// down-and-right of the body and the rack rendered a blank dark tile instead of the plugin's own UI.
-    #[test]
-    fn a_pinned_frame_is_exactly_the_editor() {
-        let mut st = state(true, "Master");
-        let (w, h) = st.size();
-        assert!(w > 480.0, "a floating frame adds a border: {w}");
-        assert!(h > 270.0, "a floating frame adds a title above the editor: {h}");
-        assert!(st.area_y() > 0.0, "a floating editor starts below the title/strip");
-        st.pinned = true;
-        assert_eq!(st.size(), (480.0, 270.0), "pinned: exactly the tile's editor");
-        assert_eq!(st.area_y(), 0.0, "pinned: nothing sits above the editor");
     }
 
     /// "Open detached plugins with the main window": a detached window opening for the first time keeps its place
