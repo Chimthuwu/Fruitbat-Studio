@@ -61,9 +61,10 @@ already in the tree — no tasks for those.
 - [ ] **Rack geometry in prefs/session** [P3] [size:S] - persist the device rack's height and collapsed state in prefs/session (no new `.lemon` data, per this file's Device Rack polish list).
   Done when: a prefs round-trip test restores both after a restart.
   Source: todo Device Rack — Remaining Polish.
-- [ ] **Document the Windows GNU build environment** [P3] [size:S] - HANDOFF.md §7's env (RUSTUP_HOME, CARGO_TARGET_DIR, mingw64 PATH, LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS, RUSTFLAGS, the `+stable-x86_64-pc-windows-gnu` toolchain) is not in README.md's Quick Start, so a fresh Windows machine cannot build from the README alone.
+- [x] **Document the Windows GNU build environment** [P3] [size:S] - HANDOFF.md §7's env (RUSTUP_HOME, CARGO_TARGET_DIR, mingw64 PATH, LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS, RUSTFLAGS, the `+stable-x86_64-pc-windows-gnu` toolchain) is not in README.md's Quick Start, so a fresh Windows machine cannot build from the README alone.
   Done when: README (or CONTRIBUTING) lists the toolchain and exports and they match HANDOFF §7.
   Source: HANDOFF.md §7 vs README Quick Start.
+  2026-11-29: README's Windows prerequisites now carry the GNU toolchain exports verbatim from HANDOFF §7, plus the note not to set `linker-flavor=ld` in `.cargo/config.toml` (MSVC rejects it).
 - [ ] **Mixer multi-channel colouring + gradient** [P3] [size:M] - roadmap §5: Shift+click multi-select of mixer channels, one colour applied to all of them, and the same two-endpoint gradient as the playlist — sharing the picker/gradient helpers from the tasks above.
   Done when: tests select channels, apply one colour, then a gradient, in channel order, one undo step each.
   Source: todo roadmap 2026-11-23 §5.1-5.3.

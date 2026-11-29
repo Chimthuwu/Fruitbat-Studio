@@ -86,6 +86,26 @@ OPENSTUDIO_NO_PLUGIN_BUILD=1 cargo run -p os-app --release
 - The Microsoft C++ build tools and Windows SDK that Rust uses.
 - LLVM (`winget install LLVM.LLVM`) for the time stretcher and ASIO bindings.
 
+The default MSVC toolchain builds with `cargo run -p os-app --release` above. The GNU toolchain needs
+MinGW-w64 (for example from [MSYS2](https://www.msys2.org/), installed at `Z:/mingw64` below) and
+LLVM's `clang` resource directory. In a git-bash shell, export this environment before running
+`cargo` (the paths are examples — use the ones on your machine):
+
+```bash
+export RUSTUP_HOME=/z/rustup
+export CARGO_TARGET_DIR='Z:\\lemon-target'
+export PATH="/z/mingw64/mingw64/bin:$PATH"
+export LIBCLANG_PATH='Z:\\LLVM\\bin'
+export BINDGEN_EXTRA_CLANG_ARGS='--target=x86_64-pc-windows-gnu -resource-dir=Z:/LLVM/lib/clang/20 -mmmx -IZ:/mingw64/mingw64/x86_64-w64-mingw32/include -IZ:/mingw64/mingw64/include'
+export RUSTFLAGS="-C link-self-contained=yes -C linker-flavor=ld -C linker=Z:/mingw64/mingw64/x86_64-w64-mingw32/bin/ld.exe"
+cargo +stable-x86_64-pc-windows-gnu test -p os-app
+cargo +stable-x86_64-pc-windows-gnu build --release -p os-app
+```
+
+`BINDGEN_EXTRA_CLANG_ARGS` and `LIBCLANG_PATH` are needed for the ASIO bindings; the linker flags
+keep the GNU build self-contained. Do not put a `linker-flavor=ld` setting in `.cargo/config.toml`:
+the default MSVC toolchain rejects it. See `HANDOFF.md` §7 for the full local notes.
+
 ### Linux prerequisites
 
 ```bash
