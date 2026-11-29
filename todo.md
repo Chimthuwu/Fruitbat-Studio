@@ -26,9 +26,10 @@ already in the tree — no tasks for those.
   Done when: tests exercise both remaining paths and they report through `apply_reporting` like the truncated one.
   Source: todo OPEN TASKS "Report FLP short-record writes", 2026-11-27 note.
   2026-11-29: added `patch_bytes_writes_a_change_that_fits_a_short_record` (fits/boundary/replace/no-op/drop branches) and `a_change_that_fits_a_shortened_record_is_written_and_not_reported` (a fitting change lands, apply_reporting reports nothing); both pass.
-- [ ] **Note-path Echo stage** [P2] [size:M] - `crates/os-app/src/note_fx.rs:706` has only Arp/Transpose/Chord; HANDOFF.md §6 "What is still open" documents the recipe for the other 14 MIDI FX (one `Stage` variant, its `*Values` + atomics, a branch in `Plugins::set_note_fx`, a params decoder next to `arp_values`). Lemon Echo is the first.
+- [x] **Note-path Echo stage** [P2] [size:M] - `crates/os-app/src/note_fx.rs:706` has only Arp/Transpose/Chord; HANDOFF.md §6 "What is still open" documents the recipe for the other 14 MIDI FX (one `Stage` variant, its `*Values` + atomics, a branch in `Plugins::set_note_fx`, a params decoder next to `arp_values`). Lemon Echo is the first.
   Done when: `Stage::Echo` produces delayed repeats from the hosted plugin's parameters, composes in a chain with the other stages, and its tests pass.
   Source: HANDOFF.md §6.
+  2026-11-29: `EchoValues`/`EchoSettings` atomics, `Stage::Echo` (delayed repeats, note-offs, feedback, sync to tempo), `ChainSettings::Echo`, `plugins::echo_values` and `set_note_fx` wiring are in place (landed in the earlier worker's WIP snapshot); `cargo test -p os-app --bin lemonstudio echo` → 9 passed / 0 failed, including `echo_composes_with_transpose`.
 - [ ] **Add a Device rack row to the VIEW menu** [P2] [size:S] - `crates/os-app/src/views/menus.rs:331` (`VIEW_ITEMS`) has no Device rack entry (roadmap §1.2). Add it under "Windows" with the Ctrl+R shortcut shown; the click toggles `device_rack_collapsed` (`app.rs:9540`) and the row's tick reflects the state.
   Done when: a test finds the row, its tick matches `device_rack_collapsed`, and activating it toggles the rack.
   Source: todo roadmap 2026-11-23 §1.2.
