@@ -62,6 +62,8 @@ pub enum MenuCmd {
     Pattern(crate::patterns::Cmd),
     /// VIEW's window entries: toggle the window.
     Window(Win),
+    /// VIEW ▸ Device rack: minimize/show the device rack (Ctrl+R, the same action as the rack header's ◉).
+    DeviceRack,
     CloseAll(crate::app::CloseAll),
     IntoWorkspace,
     /// VIEW > Align all channel editors.
@@ -335,6 +337,7 @@ const VIEW_ITEMS: &[Item] = &[
     // The step sequencer / channel rack ("Instrument rack", F6) is out of the UI until it is rebuilt as a
     // group instrument (todo.md): no VIEW entry, no toolbar button, no ADD ▸ Channel.
     it("Mixer", "F9").on().tick().cmd(MenuCmd::Window(Win::Mixer)),
+    it("Device rack", "Ctrl+R").on().tick().cmd(MenuCmd::DeviceRack),
     it("Browser", "Alt+F8").on().tick().cmd(MenuCmd::Window(Win::Browser)),
     it("Clip palette", "Ctrl+F8").on().cmd(MenuCmd::ClipPalette),
     it("Plugin palette", "F8").on().cmd(MenuCmd::PluginPalette),
@@ -490,7 +493,7 @@ pub fn works(menu: usize, item: &Item) -> bool {
     item.works
         || opens_sub(menu, item)
         || match item.cmd {
-            MenuCmd::Settings(_) | MenuCmd::Pattern(_) | MenuCmd::Window(_) | MenuCmd::PluginPalette | MenuCmd::ClipPalette | MenuCmd::Undo | MenuCmd::Redo | MenuCmd::Params(_) => true,
+            MenuCmd::Settings(_) | MenuCmd::Pattern(_) | MenuCmd::Window(_) | MenuCmd::DeviceRack | MenuCmd::PluginPalette | MenuCmd::ClipPalette | MenuCmd::Undo | MenuCmd::Redo | MenuCmd::Params(_) => true,
             MenuCmd::Jump(j) => j.available(),
             _ => false,
         }
@@ -561,6 +564,10 @@ pub fn needs_file(menu: usize, label: &str) -> bool {
 fn item_action(menu: usize, i: usize, item: &Item) -> Action {
     if let MenuCmd::Window(w) = item.cmd {
         return Action::ToggleWin(w);
+    }
+    // VIEW ▸ Device rack does what Ctrl+R and the rack header's button do.
+    if item.cmd == MenuCmd::DeviceRack {
+        return Action::ModVisibility;
     }
     if opens_sub(menu, item) {
         return Action::MenuSub(menu, i);
@@ -681,6 +688,7 @@ fn mark_of(s: &State, _menu: usize, item: &Item) -> Mark {
             // The browser is a panel of its own, shown by its own switch.
             MenuCmd::Window(Win::Browser) => s.show_browser,
             MenuCmd::Window(w) => s.shown(w),
+            MenuCmd::DeviceRack => !s.device_rack_collapsed,
             MenuCmd::Typing => s.toggles.contains(&"typing"),
             MenuCmd::Metronome => crate::metronome::on(),
             MenuCmd::Record(o) => o.on(),
@@ -1093,6 +1101,24 @@ mod tests {
         assert_eq!(playlist.mark, Mark::Check(false));
         let declick = bar[TOOLS_MENU].rows.iter().find(|r| r.label == DECLICK_LABEL).unwrap();
         assert_eq!((declick.enabled, declick.pick), (false, None), "no native submenus yet");
+    }
+
+    /// VIEW ▸ Device rack is the menu's way to do Ctrl+R: the row shows the rack's state and toggles it.
+    #[test]
+    fn view_device_rack_row_toggles_the_rack() {
+        let mut app = crate::app::App::new(None);
+        let i = MENUS[VIEW].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == "Device rack").unwrap();
+        let item = item_at(VIEW, i).unwrap();
+        assert_eq!((item.shortcut, works(VIEW, item)), ("Ctrl+R", true));
+        let mark = |app: &crate::app::App| bar_model(&app.state)[VIEW].rows.iter().find(|r| r.label == "Device rack").unwrap().mark;
+        assert_eq!(mark(&app), Mark::Check(!app.state.device_rack_collapsed));
+        assert_eq!(pick(VIEW, i), Action::ModVisibility);
+        app.menu_item(VIEW, i);
+        assert!(app.state.device_rack_collapsed);
+        assert_eq!(mark(&app), Mark::Check(false));
+        app.menu_item(VIEW, i);
+        assert!(!app.state.device_rack_collapsed);
+        assert_eq!(mark(&app), Mark::Check(true));
     }
 
     /// Every entry that works says what it does (`MenuCmd`), but for those dispatched by their place (FILE's first

@@ -30,9 +30,10 @@ already in the tree — no tasks for those.
   Done when: `Stage::Echo` produces delayed repeats from the hosted plugin's parameters, composes in a chain with the other stages, and its tests pass.
   Source: HANDOFF.md §6.
   2026-11-29: `EchoValues`/`EchoSettings` atomics, `Stage::Echo` (delayed repeats, note-offs, feedback, sync to tempo), `ChainSettings::Echo`, `plugins::echo_values` and `set_note_fx` wiring are in place (landed in the earlier worker's WIP snapshot); `cargo test -p os-app --bin lemonstudio echo` → 9 passed / 0 failed, including `echo_composes_with_transpose`.
-- [ ] **Add a Device rack row to the VIEW menu** [P2] [size:S] - `crates/os-app/src/views/menus.rs:331` (`VIEW_ITEMS`) has no Device rack entry (roadmap §1.2). Add it under "Windows" with the Ctrl+R shortcut shown; the click toggles `device_rack_collapsed` (`app.rs:9540`) and the row's tick reflects the state.
+- [x] **Add a Device rack row to the VIEW menu** [P2] [size:S] - `crates/os-app/src/views/menus.rs:331` (`VIEW_ITEMS`) has no Device rack entry (roadmap §1.2). Add it under "Windows" with the Ctrl+R shortcut shown; the click toggles `device_rack_collapsed` (`app.rs:9540`) and the row's tick reflects the state.
   Done when: a test finds the row, its tick matches `device_rack_collapsed`, and activating it toggles the rack.
   Source: todo roadmap 2026-11-23 §1.2.
+  2026-11-29: `MenuCmd::DeviceRack` row under Windows, mapped to `Action::ModVisibility` (the Ctrl+R action) in both `pick` and `App::menu_item`; `mark_of` ticks it when the rack is not collapsed. `view_device_rack_row_toggles_the_rack` passes (menus 6/6).
 - [ ] **Reusable HSV colour picker widget** [P2] [size:M] - roadmap §3.1: the palette is limited; build one picker widget (hue control + saturation/value area, arbitrary colours, preview before apply) that the track/clip/mixer colour menus can all open.
   Done when: the widget exists with a test that dragging it selects an arbitrary RGB and preview-then-apply round-trips; one menu uses it.
   Source: todo roadmap 2026-11-23 §3.1.

@@ -10401,6 +10401,8 @@ impl App {
             MenuCmd::IntoWorkspace => self.move_into_workspace(),
             MenuCmd::AlignEditors => self.align_channel_editors(),
             MenuCmd::Typing => self.toggle_typing(),
+            // VIEW ▸ Device rack is Ctrl+R: the same minimize/show action the rack header uses.
+            MenuCmd::DeviceRack => self.act(Action::ModVisibility),
             MenuCmd::Metronome => self.toggle_metronome(),
             MenuCmd::AudioLog => self.toggle_audio_log(),
             MenuCmd::DumpAudioLog => {
