@@ -940,7 +940,9 @@ pub enum Drag {
     RackResize { edges: u8, m0: (f32, f32), s0: (f32, f32) },
     /// Change a channel's mixer track (spec: ui/channel-rack.md §5).
     RackMixer { ch: usize, y0: f32, v0: u16 },
-    Fader { track: u16, y0: f32, v0: f64 },
+    /// Mixer fader held. `per_px` is the launcher's own rate (one visible fader height = full range); `None` keeps
+    /// the mixer's window-scaled sensitivity exactly as it was.
+    Fader { track: u16, y0: f32, v0: f64, per_px: Option<f64> },
     /// The playlist header's horizontal pan fader held: the strip's pan follows the pointer along `r` (Linear mode's
     /// track headers, one undo step per drag as a knob's).
     PlPan { id: crate::knobs::KnobId, r: Rect },
@@ -6413,8 +6415,8 @@ impl App {
                         self.damage_win(Win::Mixer);
                     }
                 }
-                Drag::Fader { track, y0, v0 } => {
-                    let per_px = views::mixer::FADER_PER_PX / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer)));
+                Drag::Fader { track, y0, v0, per_px } => {
+                    let per_px = per_px.unwrap_or(views::mixer::FADER_PER_PX / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer))));
                     let v = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
                     if let Some(t) = self.state.project.mixer.iter_mut().find(|t| t.index == track) {
                         t.volume = Some(v);
@@ -9694,7 +9696,16 @@ impl App {
                     crate::control::edit_press(s, crate::history::MIXER_VOLUME, crate::control::command::Region::Track(t));
                 }
                 let v0 = s.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.volume).unwrap_or(0.8);
-                self.drag = Some(Drag::Fader { track: t, y0: self.mouse.1, v0 });
+                // The launcher's header fader is only a row tall: a drag across its visible height sweeps the full
+                // range. The taller mixer fader keeps its 440 px-per-unit sensitivity (and its live window scale).
+                let launcher = s.launcher_open;
+                let hit_h = self.top_hit(self.mouse.0, self.mouse.1).filter(|h| h.win == Some(Win::Playlist)).map(|h| h.rect.h);
+                let per_px = if launcher {
+                    hit_h.map(|h| 1.0 / f64::from(h.max(8.0)))
+                } else {
+                    None
+                };
+                self.drag = Some(Drag::Fader { track: t, y0: self.mouse.1, v0, per_px });
             }
             Action::ChannelSelect(_) | Action::RackSelect(_) => {}
             Action::RackRollView => s.rack_roll_view = !s.rack_roll_view,
@@ -14053,6 +14064,53 @@ mod tests {
         app.mouse_down();
         app.mouse_up();
         frame(app, c, None);
+    }
+
+    /// The launcher's short header fader sweeps its range over the drag distance the eye can see; a 10 px drag on
+    /// the mixer strip keeps the mixer's 440 px-per-unit sensitivity.
+    #[test]
+    fn launcher_fader_drag_covers_the_range_and_leaves_the_mixer_alone() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return }; // no system font: skip
+        let mut app = App::new(None);
+        app.state.project = test_project();
+        use crate::track_links::Mode;
+        crate::playlist::run(&mut app, crate::playlist::Cmd::TrackMode(0, Mode::LinearMidi));
+        crate::playlist::run(&mut app, crate::playlist::Cmd::TrackMode(1, Mode::LinearMidi));
+        app.state.launcher_open = true;
+        app.state.raise(Win::Playlist);
+        frame(&mut app, &mut c, None);
+        let strip = crate::launcher::columns(&app.state)[0].mixer_strip;
+        let r = hit_rect(&app, &Action::Fader(strip));
+        assert_eq!(app.top_hit(r.cx(), r.cy()).map(|h| h.win), Some(Some(Win::Playlist)), "a launcher fader hit");
+        if let Some(m) = app.state.project.mixer.iter_mut().find(|m| m.index == strip) {
+            m.volume = Some(0.2);
+        }
+        let dy = r.h * 0.5;
+        app.mouse_move(r.cx(), r.cy());
+        app.mouse_down();
+        app.mouse_move(r.cx(), r.cy() - dy);
+        app.mouse_up();
+        let launcher_v = crate::mixer::track(&app.state, strip).and_then(|m| m.volume).unwrap();
+        assert!((launcher_v - 0.7).abs() < 0.08, "half the visible fader covers half the range: {launcher_v}");
+
+        // The same gesture on the mixer strip: its sensitivity must be untouched.
+        let mut mixer_app = App::new(None);
+        mixer_app.state.project = test_project();
+        mixer_app.state.raise(Win::Mixer);
+        frame(&mut mixer_app, &mut c, None);
+        let mr = hit_rect(&mixer_app, &Action::Fader(1));
+        if let Some(m) = mixer_app.state.project.mixer.iter_mut().find(|m| m.index == 1) {
+            m.volume = Some(0.2);
+        }
+        mixer_app.mouse_move(mr.cx(), mr.cy());
+        mixer_app.mouse_down();
+        mixer_app.mouse_move(mr.cx(), mr.cy() - 10.0);
+        mixer_app.mouse_up();
+        let scale = views::mixer::scale(mixer_app.state.win_rect(Win::Mixer));
+        let expected = (0.2 + 10.0 * views::mixer::FADER_PER_PX / f64::from(scale)).min(1.0);
+        let mixer_v = crate::mixer::track(&mixer_app.state, 1).and_then(|m| m.volume).unwrap();
+        assert!((mixer_v - expected).abs() < 1e-6, "the mixer keeps its own rate: {mixer_v} vs {expected}");
+        assert!(mixer_v - 0.2 < 0.15, "the mixer did not inherit the launcher rate: {mixer_v}");
     }
 
     /// Settings window (spec: ui/settings.md): OPTIONS entries open their tab, tabs switch, checks and

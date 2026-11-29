@@ -54,9 +54,10 @@ already in the tree — no tasks for those.
   Done when: representative simple and palette-aware editor tests render the same expected theme colours docked and popped out.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §2; `crates/os-app/src/rack_ui.rs`, `crates/os-plugkit/src/simple.rs::Editor::paint`.
   2026-11-30: dock painting takes the active palette explicitly and retints only fixed-Lemon painters (simple/legacy editors); palette-aware editors keep their painted pixels. Pop-out win32 paths for those editors use `os_plugkit::win::blit_raw` instead of the extra `blit` retint. Test `simple_and_palette_aware_editors_match_their_popout_pixels` compares both paths pixel-for-pixel; rack_ui tests 15/15 pass.
-- [ ] **Use a useful drag range for the launcher volume fader** [P2] [size:S] - the short launcher fader reuses the mixer fader's drag sensitivity; tune the launcher interaction locally without changing the main mixer control.
+- [x] **Use a useful drag range for the launcher volume fader** [P2] [size:S] - the short launcher fader reuses the mixer fader's drag sensitivity; tune the launcher interaction locally without changing the main mixer control.
   Done when: a regression test proves a drag over the visible launcher fader reaches a useful portion of its full range while the mixer fader retains its existing sensitivity.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/views/launcher.rs` volume hit region.
+  2026-11-30: `Drag::Fader` carries an optional per-pixel rate. A press on a launcher header fader (Playlist hit while the launcher is open) sets it to 1 / visible hit height, so a drag over the fader sweeps its range; every other fader press leaves the rate as `None` and keeps the mixer's 440 px-per-unit, window-scaled behaviour. `launcher_fader_drag_covers_the_range_and_leaves_the_mixer_alone` passes; full os-app suite 1291 passed / 0 failed / 62 ignored.
 - [ ] **Build FreqBat in the workspace without its obsolete editor** [P2] [size:M] - include `plugins/freqbat` in the workspace, remove its editor code that references unavailable UI APIs, and retain its DSP and tests so it can be built and tested independently.
   Done when: `cargo test -p freqbat` passes and CI builds it; third-party notices remain consistent.
   Source: todo P2 item "FreqBat is not built"; recommended un-park choice at todo.md lines 136-137 (build without an editor).
@@ -1237,3 +1238,4 @@ After implementing the above changes:
 ## Decisions made (review me)
 
 - 2026-11-29 — Should the track Colour menu recolour a whole Shift+click selection? Chose: apply to all selected tracks when the right-clicked lane is inside the range; only that lane when outside. Checkpoint SHA: `e8627df64c92332a9f28b707929bdc8ad4964b5f`.
+- 2026-11-30 — What drag sensitivity should the short launcher volume fader use? Chose: map the visible fader hit height to the full 0..1 range via a per-drag rate override, leaving the mixer path unchanged. Checkpoint SHA: `cb4f34188b9987b16f16ec16047ca5354dd5f4ce`.
