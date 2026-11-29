@@ -46,9 +46,10 @@ already in the tree — no tasks for those.
   Done when: a regression test reorders mixer tracks and confirms an unresolved target remains visible in Unassigned and never resolves to another track.
   Source: `docs/unified-track-audit.md` rows "Automation targets and bound lanes" and §"Bounded follow-up sequence" item 5.
   2026-11-30: added `orphan_automation_stays_unassigned_after_mixer_reorder`; it verifies an automation target on an unowned insert follows that insert's new index, stays unresolved, and its clip remains in the Unassigned/master band. Focused test passes.
-- [ ] **Show mixer solo state in the launcher header** [P2] [size:S] - `playlist::track_soloed` currently reads only `s.playlist.solo`, unlike the playlist header's Linear-mode mixer-strip solo state; make the launcher LED use the same effective state.
+- [x] **Show mixer solo state in the launcher header** [P2] [size:S] - `playlist::track_soloed` currently reads only `s.playlist.solo`, unlike the playlist header's Linear-mode mixer-strip solo state; make the launcher LED use the same effective state.
   Done when: tests cover solo toggles from playlist and mixer and verify the launcher and playlist header report the same state for the selected track.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/playlist.rs::track_soloed`.
+  2026-11-30: `track_soloed` now combines playlist solo with the linked strip's enabled mixer-solo state; the playlist header delegates to it, and the launcher test covers both playlist and mixer solo toggles. Focused test passes.
 - [ ] **Match docked and popped-out plugin theme palettes** [P2] [size:M] - make palette-aware and simple plugin editors render consistently in `rack_ui.rs` and their pop-out windows; avoid ignoring the palette or applying a second retint.
   Done when: representative simple and palette-aware editor tests render the same expected theme colours docked and popped out.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §2; `crates/os-app/src/rack_ui.rs`, `crates/os-plugkit/src/simple.rs::Editor::paint`.

@@ -1318,10 +1318,9 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, x: f32, w: f32) {
         let thumb = if hov { ui.t.accent.shade(0.18) } else { ui.t.accent };
         ui.c.fill_rrect(Rect::new(tx - 2.0, r.y - 1.5, 5.0, r.h + 3.0), 2.0, thumb);
     }
-    if let (Some(m), Some(b)) = (mix_strip, solo) {
-        // The strip's solo: lit while this lane (or its channel in the mixer) is the soloed one.
-        let soloed = s.playlist.solo.as_ref().is_some_and(|(t, _)| *t == row)
-            || (m.enabled && s.mixer.solo.as_ref().is_some_and(|(keep, _)| keep.contains(&m.index)));
+    if let (Some(_), Some(b)) = (mix_strip, solo) {
+        // The strip's solo: lit while this lane is soloed in either the playlist or the mixer.
+        let soloed = crate::playlist::track_soloed(s, row);
         let hov = ui.hit(b, Action::PlSolo(row), "Solo track: mutes the other lanes and their mixer channels");
         let base = if soloed { ui.t.h(0xf0c230) } else if hov { ui.t.button_hi } else { ui.t.s(0x141618).with_alpha(150) };
         ui.c.fill_rrect(b, 3.0, base);

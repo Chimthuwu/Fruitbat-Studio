@@ -2851,6 +2851,12 @@ mod tests {
         assert!(crate::playlist::track_soloed(&app.state, lane), "the track is soloed");
         run(&mut app, Act::Solo(id));
         assert!(!crate::playlist::track_soloed(&app.state, lane), "solo released");
+        // The playlist and launcher headers share the same effective state, including solos initiated in the mixer.
+        let strip = crate::track_links::lane_track(&app.state, lane).unwrap().mixer_strip;
+        crate::mixer::solo(&mut app.state, strip);
+        assert!(crate::playlist::track_soloed(&app.state, lane), "a mixer solo lights the launcher header");
+        crate::mixer::solo(&mut app.state, strip);
+        assert!(!crate::playlist::track_soloed(&app.state, lane), "releasing the mixer solo clears the launcher header");
         // The mouse reaches both LEDs: the track row under them does not take their clicks.
         let click = |app: &mut App, c: &mut os_ui::Canvas, act: Act, right: bool| {
             app.paint(c, None);

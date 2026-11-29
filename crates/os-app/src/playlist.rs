@@ -1214,9 +1214,13 @@ pub fn track_enabled(s: &State, lane: u16) -> bool {
     s.project.arrangement().map_or(true, |a| a.tracks.get(usize::from(lane)).map_or(true, |t| t.enabled))
 }
 
-/// Whether track `lane` is the soloed one (the playlist's `solo` state).
+/// Whether track `lane` is soloed in either view: a playlist solo or the lane's enabled mixer strip within a mixer solo.
 pub fn track_soloed(s: &State, lane: u16) -> bool {
-    s.playlist.solo.as_ref().is_some_and(|(t, _)| *t == lane)
+    let playlist_solo = s.playlist.solo.as_ref().is_some_and(|(t, _)| *t == lane);
+    let mixer_solo = crate::track_links::lane_track(s, lane)
+        .and_then(|track| s.project.mixer.iter().find(|m| m.index == track.mixer_strip))
+        .is_some_and(|m| m.enabled && s.mixer.solo.as_ref().is_some_and(|(keep, _)| keep.contains(&m.index)));
+    playlist_solo || mixer_solo
 }
 
 pub fn clips(s: &State) -> &[Clip] {
