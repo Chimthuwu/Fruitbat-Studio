@@ -18,9 +18,10 @@ already in the tree — no tasks for those.
 - [x] **Tests for the two engine paths fixed in a08e2eb5** [P2] [size:S] - the 2026-11-27 voice-pool pass fixed live instrument notes being fed twice and a sampler retrigger releasing the new note, but (in this file's own words) no test drives those two engine paths.
   Done when: two os-engine regression tests cover them (a live note lands in the pool once; a retrigger keeps the new note alive) and pass.
   Source: todo OPEN TASKS voice-pool note, 2026-11-27. Completed 2026-11-29: `crates/os-engine/src/engine.rs` now tests one pooled live instrument voice and that a same-key sampler retrigger leaves the new voice gated; both focused cargo tests pass.
-- [ ] **Feed sequenced sampler notes into the voice pool** [P2] [size:M] - pattern notes on sampler channels never reach `crates/os-dsp/src/voice_pool.rs`, so a VoiceAdsr never shapes them; only live/hosted notes do.
+- [x] **Feed sequenced sampler notes into the voice pool** [P2] [size:M] - pattern notes on sampler channels never reach `crates/os-dsp/src/voice_pool.rs`, so a VoiceAdsr never shapes them; only live/hosted notes do.
   Done when: a test plays a pattern note on a sampler channel and the pool carries the voice with its envelope through release.
   Source: todo OPEN TASKS envelope note, 2026-11-27 ("Sequenced notes on sampler channels still do not reach the pool").
+  2026-11-29: `Engine::start_trigger` now feeds the voice pool for sampler (`own_tuning`) notes with no cut and releases it when the scheduled voice ends (`engine.rs`). Test `sequenced_sampler_note_stays_in_the_voice_pool_through_release` passes.
 - [ ] **Cover the grow/replace short-record write paths in patch_bytes** [P2] [size:S] - `crates/os-project/src/project.rs` (`patch_bytes`, ~line 2435): the 2026-11-27 reporting work covered the truncated case; its own note says writes that already grow or replace a short record are not covered.
   Done when: tests exercise both remaining paths and they report through `apply_reporting` like the truncated one.
   Source: todo OPEN TASKS "Report FLP short-record writes", 2026-11-27 note.
