@@ -12,9 +12,9 @@ already in the tree — no tasks for those.
 
 ## Added 2026-11-29 (prep run)
 
-- [ ] **Unified-track identity audit** [P1] [size:M] - the 2026-11-23 roadmap calls the split between MIDI/Audio/playlist/launcher/mixer track representations the likely root of the broken automation (§6, marked high priority). Investigation first, no behaviour change: trace every place a track-like thing is created and referenced (`crates/os-app/src/playlist.rs`, `launcher.rs`, `track_links.rs`, `control/command.rs`, `os-model` `Track`), how automation targets resolve to them (`ParamAuto`/`Target`), and where the representations can drift apart.
+- [x] **Unified-track identity audit** [P1] [size:M] - the 2026-11-23 roadmap calls the split between MIDI/Audio/playlist/launcher/mixer track representations the likely root of the broken automation (§6, marked high priority). Investigation first, no behaviour change: trace every place a track-like thing is created and referenced (`crates/os-app/src/playlist.rs`, `launcher.rs`, `track_links.rs`, `control/command.rs`, `os-model` `Track`), how automation targets resolve to them (`ParamAuto`/`Target`), and where the representations can drift apart.
   Done when: `docs/unified-track-audit.md` exists with a table of each representation, file:line for every creation/sync path, the duplicate or disconnected ones named, and a bounded task list for the single track model.
-  Source: todo roadmap 2026-11-23 §6.1-6.4.
+  Source: todo roadmap 2026-11-23 §6.1-6.4. Completed 2026-11-29: `docs/unified-track-audit.md` traces representations, creation/synchronization paths, risks and bounded follow-ups.
 - [ ] **Tests for the two engine paths fixed in a08e2eb5** [P2] [size:S] - the 2026-11-27 voice-pool pass fixed live instrument notes being fed twice and a sampler retrigger releasing the new note, but (in this file's own words) no test drives those two engine paths.
   Done when: two os-engine regression tests cover them (a live note lands in the pool once; a retrigger keeps the new note alive) and pass.
   Source: todo OPEN TASKS voice-pool note, 2026-11-27.
