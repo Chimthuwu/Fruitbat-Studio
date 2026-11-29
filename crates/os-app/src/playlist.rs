@@ -5735,12 +5735,22 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(format!("Track named \"{name}\""))
         }
         Cmd::TrackColor(t, c) => {
+            // The header's Color entry is a bulk edit when the track it was opened on is part of a Shift+click
+            // range: every lane in that range takes the colour in one snapshot. A right-click on a lane outside
+            // the range still recolours just that lane.
+            let rows: Vec<u16> = if track_selected(s, t) {
+                (0..TRACKS).filter(|&r| track_info(s, r).is_some() && track_selected(s, r)).collect()
+            } else {
+                vec![t]
+            };
             snapshot(s);
-            if let Some(tr) = arr_mut(s).tracks.get_mut(usize::from(t)) {
-                tr.color = c;
-                // FL writes the default name when a track is recoloured (flp playlist.md).
-                if c.is_some() && tr.name.is_none() {
-                    tr.name = Some(format!("Track {}", t + 1));
+            for row in rows {
+                if let Some(tr) = arr_mut(s).tracks.get_mut(usize::from(row)) {
+                    tr.color = c;
+                    // FL writes the default name when a track is recoloured (flp playlist.md).
+                    if c.is_some() && tr.name.is_none() {
+                        tr.name = Some(format!("Track {}", row + 1));
+                    }
                 }
             }
             s.piano.dirty = true;
@@ -6654,6 +6664,43 @@ mod tests {
         // Alt+G takes the group apart again; without a range open it stays with the clips (UngroupClips).
         run(&mut app, Cmd::TrackUngroupSel);
         assert!(track_info(&app.state, 3).is_some_and(|t| !t.grouped), "the member left the group");
+    }
+
+    /// A colour picked from a selected track's header menu paints every lane of the Shift+click range, in one undo
+    /// step; a menu opened on a lane outside the range still paints just that lane.
+    #[test]
+    fn a_header_colour_paints_the_selected_track_range_in_one_step() {
+        let mut app = app();
+        arr_mut(&mut app.state);
+        press_header(&mut app, 1, false, (0.0, 0.0));
+        app.shift = true;
+        press_header(&mut app, 3, false, (0.0, 0.0));
+        let blue = Rgb::new(0x48, 0x6c, 0xa4);
+        let pick_color = |app: &mut App, t| {
+            let m = track_menu(&app.state, t, 0.0, 0.0);
+            let cmd = m
+                .items
+                .iter()
+                .find(|i| i.label == "Color")
+                .and_then(|i| i.children.iter().find(|c| c.label == "Blue"))
+                .unwrap()
+                .cmd
+                .clone();
+            run(app, cmd);
+        };
+        pick_color(&mut app, 3);
+        for r in 1..=3 {
+            assert_eq!(track_color(&app.state, r), Some(blue), "lane {r} took the colour");
+        }
+        assert_eq!(track_color(&app.state, 0), None, "the unselected lane stayed default");
+        assert_eq!(track_color(&app.state, 4), None, "and so did the lane past the range");
+        run(&mut app, Cmd::Undo);
+        for r in 1..=3 {
+            assert_eq!(track_color(&app.state, r), None, "one undo step put the range back");
+        }
+        pick_color(&mut app, 6);
+        assert_eq!(track_color(&app.state, 6), Some(blue), "a lane outside the range still takes it alone");
+        assert_eq!(track_color(&app.state, 5), None);
     }
 
     /// A header click selects one track; with Shift held it selects every lane from the last clicked track to the one

@@ -1195,3 +1195,7 @@ After implementing the above changes:
 
 - `image(20261123-025407).png` — Current Fruitbat Studio interface.
 - `Device Rack Design.png` — Device Rack minimize/restore behaviour, illustrating the unwanted design and the intended design.
+
+## Decisions made (review me)
+
+- 2026-11-29 — Should the track Colour menu recolour a whole Shift+click selection? Chose: apply to all selected tracks when the right-clicked lane is inside the range; only that lane when outside. Checkpoint SHA: `e8627df64c92332a9f28b707929bdc8ad4964b5f`.
