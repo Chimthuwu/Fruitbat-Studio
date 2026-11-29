@@ -40,8 +40,13 @@ pub fn is_instrument(s: &State, t: u16) -> bool {
 }
 
 fn set_link(s: &mut State, t: u16, l: TrackLink) {
-    if let Some(tr) = arr_mut(s).tracks.get_mut(usize::from(t)) {
-        tr.link = l;
+    // A playlist lane is shared across arrangements, so assigning it in one arrangement must not
+    // leave the others with a stale link. Materialize the current arrangement first as before.
+    arr_mut(s);
+    for arrangement in &mut s.project.arrangements {
+        if let Some(tr) = arrangement.tracks.get_mut(usize::from(t)) {
+            tr.link = l;
+        }
     }
 }
 
@@ -554,6 +559,43 @@ mod tests {
         assert!(link(&app.state, 3).is_none());
         crate::history::undo(&mut app.state);
         assert!(link(&app.state, 2).is_none());
+    }
+
+    #[test]
+    fn audio_links_stay_in_sync_across_arrangements_and_history() {
+        let mut app = app();
+        let mut second = {
+            let first = crate::playlist::arr_mut(&mut app.state);
+            first.clips.push(clip(0, 0, ClipSource::Pattern(1)));
+            first.tracks[1].name = Some("Drums".into());
+            first.clone()
+        };
+        second.number = second.number.saturating_add(1);
+        second.tracks[2].link = TrackLink::NONE;
+        app.state.project.arrangements.push(second);
+
+        let links = |app: &App| {
+            app.state
+                .project
+                .arrangements
+                .iter()
+                .map(|arrangement| arrangement.tracks[2].link)
+                .collect::<Vec<_>>()
+        };
+
+        crate::mixer::run(&mut app, MCmd::AssignAudio(3));
+        assert_eq!(links(&app), [TrackLink::audio(3), TrackLink::audio(3)], "assign updates both arrangements");
+        crate::history::undo(&mut app.state);
+        assert_eq!(links(&app), [TrackLink::NONE, TrackLink::NONE], "undo clears both links");
+        crate::history::redo(&mut app.state);
+        assert_eq!(links(&app), [TrackLink::audio(3), TrackLink::audio(3)], "redo restores both links");
+
+        crate::mixer::run(&mut app, MCmd::UnassignAudio(3));
+        assert_eq!(links(&app), [TrackLink::NONE, TrackLink::NONE], "unassign clears both arrangements");
+        crate::history::undo(&mut app.state);
+        assert_eq!(links(&app), [TrackLink::audio(3), TrackLink::audio(3)], "undo restores both links");
+        crate::history::redo(&mut app.state);
+        assert_eq!(links(&app), [TrackLink::NONE, TrackLink::NONE], "redo clears both links");
     }
 
     /// Assign to new instrument track (ui/channel-rack.md §18): linked to the channel, named and coloured after it,

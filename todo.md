@@ -34,9 +34,10 @@ already in the tree — no tasks for those.
   Done when: a test finds the row, its tick matches `device_rack_collapsed`, and activating it toggles the rack.
   Source: todo roadmap 2026-11-23 §1.2.
   2026-11-29: `MenuCmd::DeviceRack` row under Windows, mapped to `Action::ModVisibility` (the Ctrl+R action) in both `pick` and `App::menu_item`; `mark_of` ticks it when the rack is not collapsed. `view_device_rack_row_toggles_the_rack` passes (menus 6/6).
-- [ ] **Keep playlist links synchronized across arrangements** [P1] [size:S] - `crates/os-app/src/track_links.rs::set_link` changes only the active arrangement, while `bind_audio_lane` updates all of them; make assignment/unassignment paths preserve parity.
+- [x] **Keep playlist links synchronized across arrangements** [P1] [size:S] - `crates/os-app/src/track_links.rs::set_link` changes only the active arrangement, while `bind_audio_lane` updates all of them; make assignment/unassignment paths preserve parity.
   Done when: a regression test assigns and unassigns a linked lane in a project with two arrangements and both arrangements retain matching links through undo/redo.
   Source: `docs/unified-track-audit.md` §"Confirming disconnects and risks" (link writes) and §"Bounded follow-up sequence"; `track_links.rs::set_link`.
+  2026-11-30: `set_link` now updates every arrangement; `audio_links_stay_in_sync_across_arrangements_and_history` covers assign/unassign and undo/redo for both arrangements (focused test passes).
 - [ ] **Add a Linear track relationship validator** [P2] [size:S] - define test/debug invariants for owned lane, mixer strip, channel and arrangement links, including explicit Bus and legacy unbound-lane exceptions; do not silently repair malformed files.
   Done when: a validator reports a deliberately inconsistent track/link fixture and accepts valid Linear, Bus and Classic fixtures.
   Source: `docs/unified-track-audit.md` §"Bounded follow-up sequence" item 1.
