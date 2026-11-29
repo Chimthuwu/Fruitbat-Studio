@@ -464,6 +464,31 @@ pub fn arp_values(p: &mut dyn os_host::Plugin) -> crate::note_fx::ArpValues {
     v
 }
 
+/// The echo's settings as an instance of Lemon Echo has them now, read from the plugin's own parameters by name (the
+/// ranges are the plugin's, `plugins/lemon-echo/src/params.rs`).
+pub fn echo_values(p: &mut dyn os_host::Plugin) -> crate::note_fx::EchoValues {
+    let mut v = crate::note_fx::EchoValues { time_ms: 1800, feedback: 3000, sync: false };
+    for i in 0..p.param_count() {
+        let Some(info) = p.param_info(i) else { continue };
+        let Some(norm) = p.param_value(info.id) else { continue };
+        let norm = norm.clamp(0.0, 1.0);
+        // The plugin's own ranges (`plugins/lemon-echo/src/params.rs`, `RANGES`).
+        let (lo, hi) = match info.name.as_str() {
+            "Time" => (0.0, 6000.0),
+            "Feedback" => (0.0, 6000.0),
+            "Sync" => (0.0, 1.0),
+            _ => continue,
+        };
+        let plain = lo + norm * (hi - lo);
+        match info.name.as_str() {
+            "Time" => v.time_ms = plain.round().clamp(0.0, 6000.0) as u32,
+            "Feedback" => v.feedback = plain.round().clamp(0.0, 6000.0) as u16,
+            _ => v.sync = norm > 0.5,
+        }
+    }
+    v
+}
+
 /// Plugin editor windows open at once under "Limit the number of open plugin editors" (the original's hint: 25; spec:
 /// ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup").
 pub const MAX_EDITORS: usize = 25;
@@ -1539,6 +1564,7 @@ impl Plugins {
                         crate::note_fx::LEMON_ARP => ChainSettings::Arp(std::sync::Arc::new(Default::default())),
                         crate::note_fx::LEMON_TRANSPOSE => ChainSettings::Transpose(std::sync::Arc::new(Default::default())),
                         crate::note_fx::LEMON_CHORD => ChainSettings::Chord(std::sync::Arc::new(Default::default())),
+                        crate::note_fx::LEMON_ECHO => ChainSettings::Echo(std::sync::Arc::new(Default::default())),
                         _ => return None,
                     };
                     Some((*key, settings))
@@ -1563,6 +1589,7 @@ impl Plugins {
                     ChainSettings::Arp(s) => s.write(arp_values(&mut *p)),
                     ChainSettings::Transpose(s) => s.write(transpose_values(&mut *p)),
                     ChainSettings::Chord(s) => s.write(chord_values(&mut *p)),
+                    ChainSettings::Echo(s) => s.write(echo_values(&mut *p)),
                 }
             }
         }

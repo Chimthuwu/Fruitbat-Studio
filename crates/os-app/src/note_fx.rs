@@ -14,7 +14,7 @@
 //! the chain composes: Lemon Chord → Lemon Arp plays each chord note in turn, Lemon Arp → Lemon Transpose shifts what
 //! the arpeggiator picked.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU16, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU16, AtomicU32, AtomicU8, Ordering};
 use std::sync::Arc;
 
 use os_engine::{ChannelLevels, ChannelVoicing, Instrument, NoteLevels, SharedInstrument, TransportInfo};
@@ -23,6 +23,7 @@ use os_engine::{ChannelLevels, ChannelVoicing, Instrument, NoteLevels, SharedIns
 pub const LEMON_ARP: &str = "Lemon Arp";
 pub const LEMON_CHORD: &str = "Lemon Chord";
 pub const LEMON_TRANSPOSE: &str = "Lemon Transpose";
+pub const LEMON_ECHO: &str = "Lemon Echo";
 
 /// One note the chain is given, with the frame of the next block it falls on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -699,6 +700,162 @@ impl Chord {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Lemon Echo
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Lemon Echo's settings as its live instance has them: the UI thread writes them from the plugin's parameters every
+/// tick, the audio thread reads them each block.
+#[derive(Debug)]
+pub struct EchoSettings {
+    /// Delay between repeats, milliseconds 0..=6000.
+    time_ms: AtomicU32,
+    /// Feedback 0..=6000 (the plugin's scale; 6000 = 100 %), the velocity each repeat loses.
+    feedback: AtomicU16,
+    /// The delay is musical (follows the transport's tempo) instead of absolute milliseconds.
+    sync: AtomicBool,
+}
+
+/// What the echo reads of its settings in a block.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EchoValues {
+    pub time_ms: u32,
+    pub feedback: u16,
+    pub sync: bool,
+}
+
+/// The most repeats one note is given (`plugins/lemon-echo/src/dsp/echo.rs`, `MAX_TAPS`: the plugin's own ceiling).
+const MAX_ECHO_REPEATS: usize = 8;
+
+impl EchoValues {
+    /// The velocity each repeat is scaled by (0 = none, 1 = undiminished): the feedback over the plugin's 6000.
+    fn decay(&self) -> f64 {
+        f64::from(self.feedback.min(6000)) / 6000.0
+    }
+
+    /// How many repeats to schedule: as many as the feedback keeps audible (from a unity velocity), up to the
+    /// plugin's ceiling. Independent of the note's own velocity, so a note's end repeats as often as its start.
+    fn repeats(&self) -> usize {
+        if self.feedback == 0 {
+            return 0;
+        }
+        let decay = self.decay();
+        let mut velocity = 1.0f64;
+        let mut n = 0;
+        while n < MAX_ECHO_REPEATS {
+            velocity *= decay;
+            if velocity < 1.0 / 127.0 {
+                break;
+            }
+            n += 1;
+        }
+        n
+    }
+
+    /// The delay between repeats in seconds: absolute milliseconds, or one beat per 1000 ms at the transport's tempo
+    /// when Sync is on (the plugin reads `time / 1000` as beats; `plugins/lemon-echo/src/dsp/echo.rs`).
+    fn delay_secs(&self, tempo: f64) -> f64 {
+        let t = f64::from(self.time_ms.min(6000)) / 1000.0;
+        if self.sync { t * 60.0 / tempo.max(1.0) } else { t }
+    }
+}
+
+impl Default for EchoSettings {
+    /// The plugin's factory state (`plugins/lemon-echo/src/params.rs`, `START`): 1800 ms, 50 % feedback, no sync.
+    fn default() -> EchoSettings {
+        EchoSettings { time_ms: AtomicU32::new(1800), feedback: AtomicU16::new(3000), sync: AtomicBool::new(false) }
+    }
+}
+
+impl EchoSettings {
+    pub fn values(&self) -> EchoValues {
+        EchoValues {
+            time_ms: self.time_ms.load(Ordering::Relaxed).min(6000),
+            feedback: self.feedback.load(Ordering::Relaxed).min(6000),
+            sync: self.sync.load(Ordering::Relaxed),
+        }
+    }
+
+    pub fn write(&self, v: EchoValues) {
+        self.time_ms.store(v.time_ms.min(6000), Ordering::Relaxed);
+        self.feedback.store(v.feedback.min(6000), Ordering::Relaxed);
+        self.sync.store(v.sync, Ordering::Relaxed);
+    }
+}
+
+/// The echo: a note is played as it comes and then repeated, each later and quieter, by `time`; a note's end is
+/// delayed the same way, so every repeat has the note's own length. Repeats that fall past the block wait for a later
+/// one in `pending`.
+#[derive(Debug)]
+pub struct Echo {
+    settings: Arc<EchoSettings>,
+    /// Frames processed so far (the delay's clock).
+    now: u64,
+    /// Events the delay puts later than the block they came in.
+    pending: Vec<(u64, Out)>,
+}
+
+impl Echo {
+    pub fn new(settings: Arc<EchoSettings>) -> Echo {
+        Echo { settings, now: 0, pending: Vec::new() }
+    }
+
+    pub fn settings(&self) -> &Arc<EchoSettings> {
+        &self.settings
+    }
+
+    fn run(&mut self, input: Vec<(u32, Out)>, n: usize, rate: u32, tempo: f64) -> Vec<(u32, Out)> {
+        let v = self.settings.values();
+        let start = self.now;
+        let end = start + n as u64;
+        let delay = (f64::from(rate) * v.delay_secs(tempo)).round() as u64;
+        let mut timed: Vec<(u64, Out)> = Vec::with_capacity(self.pending.len() + input.len() * (v.repeats() + 1));
+        for (at, ev) in input {
+            let at = start + u64::from(at.min(n as u32));
+            // The dry note passes through.
+            timed.push((at, ev));
+            if delay == 0 {
+                continue;
+            }
+            let decay = v.decay() as f32;
+            let mut velocity = match ev {
+                Out::On { velocity, .. } => velocity,
+                Out::Off(_) => 0.0,
+            };
+            for i in 1..=v.repeats() {
+                velocity *= decay;
+                let repeat = match ev {
+                    Out::On { key, .. } => Out::On { key, velocity },
+                    Out::Off(key) => Out::Off(key),
+                };
+                timed.push((at + delay * i as u64, repeat));
+            }
+        }
+        timed.extend(self.pending.drain(..));
+        timed.sort_by_key(|(t, _)| *t);
+        let mut out = Vec::with_capacity(timed.len());
+        for (t, ev) in timed {
+            if t < end {
+                out.push(((t - start) as u32, ev));
+            } else {
+                self.pending.push((t, ev));
+            }
+        }
+        self.now = end;
+        out
+    }
+
+    fn reset(&mut self) {
+        self.pending.clear();
+        self.now = 0;
+    }
+
+    /// True while a repeat is still to come.
+    fn ringing(&self) -> bool {
+        !self.pending.is_empty()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The chain
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -707,6 +864,7 @@ pub enum Stage {
     Arp(Arp),
     Transpose(Transpose),
     Chord(Chord),
+    Echo(Echo),
 }
 
 impl Stage {
@@ -716,6 +874,7 @@ impl Stage {
             Stage::Arp(a) => ChainSettings::Arp(a.settings.clone()),
             Stage::Transpose(t) => ChainSettings::Transpose(t.settings.clone()),
             Stage::Chord(c) => ChainSettings::Chord(c.settings.clone()),
+            Stage::Echo(e) => ChainSettings::Echo(e.settings.clone()),
         }
     }
 
@@ -724,6 +883,7 @@ impl Stage {
             Stage::Arp(a) => a.reset(),
             Stage::Transpose(t) => t.reset(),
             Stage::Chord(c) => c.reset(),
+            Stage::Echo(e) => e.reset(),
         }
     }
 
@@ -732,6 +892,7 @@ impl Stage {
             Stage::Arp(a) => a.ringing(),
             Stage::Transpose(_) => false,
             Stage::Chord(c) => c.ringing(),
+            Stage::Echo(e) => e.ringing(),
         }
     }
 
@@ -759,6 +920,7 @@ impl Stage {
             }
             Stage::Transpose(t) => t.run(input, n, rate, tempo),
             Stage::Chord(c) => c.run(input, n, rate, tempo),
+            Stage::Echo(e) => e.run(input, n, rate, tempo),
         }
     }
 }
@@ -769,6 +931,7 @@ pub enum ChainSettings {
     Arp(Arc<ArpSettings>),
     Transpose(Arc<TransposeSettings>),
     Chord(Arc<ChordSettings>),
+    Echo(Arc<EchoSettings>),
 }
 
 impl ChainSettings {
@@ -778,6 +941,7 @@ impl ChainSettings {
             ChainSettings::Arp(s) => Stage::Arp(Arp::new(s.clone())),
             ChainSettings::Transpose(s) => Stage::Transpose(Transpose::new(s.clone())),
             ChainSettings::Chord(s) => Stage::Chord(Chord::new(s.clone())),
+            ChainSettings::Echo(s) => Stage::Echo(Echo::new(s.clone())),
         }
     }
 }
@@ -1214,6 +1378,91 @@ mod tests {
         assert_eq!(c.values().chord, 0);
         c.write(ChordValues { root: 9, scale: 1, chord: 4, inversion: 2, voicing: 3, strum: 2, strum_speed: 100, hold: true });
         assert_eq!(c.values(), ChordValues { root: 9, scale: 1, chord: 4, inversion: 2, voicing: 3, strum: 2, strum_speed: 100, hold: true });
+    }
+
+    fn echo(values: EchoValues) -> Stage {
+        let s = Arc::new(EchoSettings::default());
+        s.write(values);
+        Stage::Echo(Echo::new(s))
+    }
+
+    /// The echo's atomics round-trip what the plugin's parameters say.
+    #[test]
+    fn echo_settings_round_trip() {
+        let e = EchoSettings::default();
+        assert_eq!(e.values(), EchoValues { time_ms: 1800, feedback: 3000, sync: false });
+        e.write(EchoValues { time_ms: 2500, feedback: 6000, sync: true });
+        assert_eq!(e.values(), EchoValues { time_ms: 2500, feedback: 6000, sync: true });
+    }
+
+    /// A note is played as it comes and repeated later by `time`; each repeat is quieter, and the dry note keeps its
+    /// velocity. 100 ms at 48 kHz is 4800 frames, so one 1-second block holds the note and its repeats.
+    #[test]
+    fn echo_repeats_a_note_later_and_quieter() {
+        let mut stage = echo(EchoValues { time_ms: 100, feedback: 3000, sync: false });
+        let out = stage.run(vec![(0, Out::On { key: 60, velocity: 1.0 })], 48_000, 48_000, 120.0);
+        let ons: Vec<(u32, f32)> = out
+            .iter()
+            .filter_map(|(at, e)| match e {
+                Out::On { velocity, .. } => Some((*at, *velocity)),
+                _ => None,
+            })
+            .collect();
+        let times: Vec<u32> = ons.iter().map(|(at, _)| *at).collect();
+        assert_eq!(times, vec![0, 4800, 9600, 14400, 19200, 24000, 28800], "dry note then its repeats: {out:?}");
+        assert_eq!(ons[0].1, 1.0, "the dry note keeps its velocity");
+        assert!(ons.windows(2).all(|w| w[0].1 > w[1].1), "each repeat is quieter: {ons:?}");
+    }
+
+    /// A note's end is delayed with it, so every repeat has the note's own length.
+    #[test]
+    fn echo_delays_a_note_off_with_its_note() {
+        let mut stage = echo(EchoValues { time_ms: 100, feedback: 3000, sync: false });
+        let out = stage.run(vec![(0, Out::Off(60))], 48_000, 48_000, 120.0);
+        let offs: Vec<u32> = out
+            .iter()
+            .filter_map(|(at, e)| matches!(e, Out::Off(_)).then_some(*at))
+            .collect();
+        assert_eq!(offs, vec![0, 4800, 9600, 14400, 19200, 24000, 28800], "the off follows every repeat");
+    }
+
+    /// Sync reads `time` in beats: 1000 ms is one beat, half a second at 120 BPM (24 000 frames at 48 kHz).
+    #[test]
+    fn echo_sync_follows_the_tempo() {
+        let mut stage = echo(EchoValues { time_ms: 1000, feedback: 3000, sync: true });
+        let out = stage.run(vec![(0, Out::On { key: 60, velocity: 1.0 })], 48_000, 48_000, 120.0);
+        let times: Vec<u32> = out
+            .iter()
+            .filter(|(_, e)| matches!(e, Out::On { .. }))
+            .map(|(at, _)| *at)
+            .collect();
+        assert_eq!(&times[..2], &[0, 24_000], "the first repeat is one beat later: {out:?}");
+    }
+
+    /// With no feedback the note plays once, as it comes.
+    #[test]
+    fn echo_with_no_feedback_plays_the_note_once() {
+        let mut stage = echo(EchoValues { time_ms: 100, feedback: 0, sync: false });
+        let out = stage.run(vec![(3, Out::On { key: 60, velocity: 0.5 })], 1024, 48_000, 120.0);
+        assert_eq!(out, vec![(3, Out::On { key: 60, velocity: 0.5 })], "no repeats without feedback: {out:?}");
+    }
+
+    /// The chain composes: Transpose then Echo repeats the shifted note.
+    #[test]
+    fn echo_composes_with_transpose() {
+        let rec = Arc::new(Mutex::new(Recorder::default()));
+        let stage = transpose(TransposeValues { semitones: 2, octaves: 0, scale_aware: false, root: 0, scale: 0 });
+        let mut fx = NoteFx::new(
+            rec.clone() as SharedInstrument,
+            vec![stage, echo(EchoValues { time_ms: 100, feedback: 3000, sync: false })],
+        );
+        fx.transport(&info(120.0));
+        fx.note_on(0, 60, 0.5);
+        run_all(&mut fx, 1, 48_000);
+        let got = heard(&rec);
+        let ons: Vec<&String> = got.iter().filter(|s| s.starts_with("on ")).collect();
+        assert!(ons.len() > 1, "the echo repeats the note: {got:?}");
+        assert!(ons.iter().all(|s| s.starts_with("on 62 ")), "every repeat is the shifted key: {got:?}");
     }
 
     /// A track with a MIDI FX slot filled plays its row through the chain; switching the slot off plays the instrument
