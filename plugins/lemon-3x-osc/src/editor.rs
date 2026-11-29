@@ -835,7 +835,7 @@ mod win32 {
                 let at = row * full + ox as usize;
                 self.crop.extend_from_slice(&self.buf[at..at + w as usize]);
             }
-            pw::blit(hdc, &self.crop, w, h);
+            pw::blit_raw(hdc, &self.crop, w, h);
             pw::end_paint(self.hwnd, &ps);
         }
     }

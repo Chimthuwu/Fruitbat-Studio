@@ -161,6 +161,17 @@ impl Ui {
         }
     }
 
+    /// Whether this painter still emits Lemon-default pixels and needs the same one-time recolour as its pop-out.
+    fn needs_retint(&self) -> bool {
+        matches!(self, Ui::Simple(_) | Ui::Eq | Ui::Press | Ui::Pulp | Ui::Tesla)
+    }
+
+    fn finish_pixels(&self, pixels: &mut [u32], palette: &os_theme::Palette) {
+        if self.needs_retint() {
+            os_plugkit::retint(pixels, palette);
+        }
+    }
+
     /// The editor's natural size in logical px (its window's).
     pub fn size(&self) -> (f32, f32) {
         match self {
@@ -249,10 +260,20 @@ impl Ui {
         plugins: &Plugins,
         key: usize,
     ) -> Vec<(Rect, u32, Option<f64>)> {
-        let vals = Values::new(self, params);
-        // The active palette, not the stock Lemon one: a native editor in the rack follows the app's theme like
-        // the rest of the tile (its window does too, through `os_theme::current`).
         let t = os_theme::current();
+        self.paint_into_with_palette(c, params, view, plugins, key, &t)
+    }
+
+    fn paint_into_with_palette(
+        &self,
+        c: &mut Canvas,
+        params: &[RackParam],
+        view: &TileView,
+        plugins: &Plugins,
+        key: usize,
+        t: &os_theme::Palette,
+    ) -> Vec<(Rect, u32, Option<f64>)> {
+        let vals = Values::new(self, params);
         match *self {
             Ui::Simple(info) => {
                 let st = os_plugkit::simple::ViewState::default();
@@ -736,13 +757,12 @@ pub fn image(
         None => e.canvas = Canvas::new(dw, dh, scale).ok(),
     }
     let canvas = e.canvas.as_mut()?;
-    let hits = ui.paint_into(canvas, params, &view, plugins, key);
+    let palette = os_theme::current();
+    let hits = ui.paint_into_with_palette(canvas, params, &view, plugins, key, &palette);
     e.buf.resize((dw * dh) as usize, 0);
     canvas.copy_to_xrgb(&mut e.buf);
-    // The native editors' own painters use the fixed Lemon plugin palette (their windows are Lemon-branded), so
-    // recolour the rendered pixels through the active theme: greys take its surfaces / text roles, the Lemon
-    // accent takes its accent. This is what makes the device's panels, wells and highlights follow the theme.
-    os_plugkit::retint(&mut e.buf, &os_theme::current());
+    // Palette-aware painters already used `palette`; fixed Lemon painters match their pop-out with one retint.
+    ui.finish_pixels(&mut e.buf, &palette);
     // The drum's shown half, cropped out of the whole it painted.
     let (px, w, h, hits) = if drum {
         drum_half(&e.buf, dw, scale, flip, hits)
@@ -1089,6 +1109,66 @@ mod tests {
         os_plugkit::retint(&mut px, &p);
         assert_ne!(px[0], 0x00333333, "a grey panel takes the theme's surface hue");
         assert_ne!(px[1], 0x00ffe066, "the Lemon accent takes the theme's accent");
+    }
+
+    /// Docked painters and pop-out blits use the same one-pass color path: simple editors are retinted once, while
+    /// palette-aware editors keep the colors they already painted from the active palette.
+    #[test]
+    fn simple_and_palette_aware_editors_match_their_popout_pixels() {
+        let preset = os_theme::presets::PRESETS.iter().find(|(name, _)| *name == "Orchid").unwrap().1;
+        let theme = os_theme::design::palette(os_theme::Design::Lemon, Some(&os_theme::FlTheme::parse(preset)));
+        let params_for = |ui: &Ui| {
+            ui.settings()
+                .into_iter()
+                .enumerate()
+                .map(|(i, (_, name))| RackParam {
+                    id: i as u32,
+                    name,
+                    group: String::new(),
+                    value: 0.37,
+                    plain: 1.0,
+                    min: 0.0,
+                    max: 1.0,
+                    text: "1".into(),
+                    toggle: false,
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let simple = ui("Lemon Arp").unwrap();
+        let simple_params = params_for(&simple);
+        let vals = Values::new(&simple, &simple_params);
+        let (w, h) = simple.pixels(1.0);
+        let mut popout_canvas = Canvas::new(w, h, 1.0).unwrap();
+        let Ui::Simple(info) = simple else { unreachable!() };
+        os_plugkit::simple::paint(info, &mut popout_canvas, &vals, &os_plugkit::simple::ViewState::default(), "");
+        let mut popout_pixels = vec![0; (w * h) as usize];
+        popout_canvas.copy_to_xrgb(&mut popout_pixels);
+        os_plugkit::retint(&mut popout_pixels, &theme);
+
+        let mut dock_canvas = Canvas::new(w, h, 1.0).unwrap();
+        simple.paint_into_with_palette(&mut dock_canvas, &simple_params, &TileView::Plain, &Plugins::default(), 0, &theme);
+        let mut dock_pixels = vec![0; (w * h) as usize];
+        dock_canvas.copy_to_xrgb(&mut dock_pixels);
+        simple.finish_pixels(&mut dock_pixels, &theme);
+        assert_eq!(dock_pixels, popout_pixels, "simple plugin dock and pop-out recolour once");
+
+        let small = ui("Lemon Filter").unwrap();
+        let small_params = params_for(&small);
+        let vals = Values::new(&small, &small_params);
+        let (w, h) = small.pixels(1.0);
+        let mut popout_canvas = Canvas::new(w, h, 1.0).unwrap();
+        let Ui::Small(spec) = small else { unreachable!() };
+        lemon_small_fx::view::paint(spec, &mut popout_canvas, &theme, &vals, &lemon_small_fx::view::ViewState::default(), "");
+        let mut popout_pixels = vec![0; (w * h) as usize];
+        popout_canvas.copy_to_xrgb(&mut popout_pixels);
+
+        let mut dock_canvas = Canvas::new(w, h, 1.0).unwrap();
+        small.paint_into_with_palette(&mut dock_canvas, &small_params, &TileView::Plain, &Plugins::default(), 0, &theme);
+        let mut dock_pixels = vec![0; (w * h) as usize];
+        dock_canvas.copy_to_xrgb(&mut dock_pixels);
+        small.finish_pixels(&mut dock_pixels, &theme);
+        assert_eq!(dock_pixels, popout_pixels, "palette-aware plugin dock preserves the pop-out's already-themed pixels");
     }
 
     /// The docked EQ reads each band's level from its parameter's normalized value and the ±18 dB range its editor

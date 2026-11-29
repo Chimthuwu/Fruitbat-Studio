@@ -72,8 +72,8 @@ pub fn blit(hdc: HDC, px: &[u32], w: u32, h: u32) {
     blit_raw(hdc, &crate::themed(px), w, h);
 }
 
-/// [`blit`] without the recolouring, for what is painted with the app's palette already (the menus).
-fn blit_raw(hdc: HDC, px: &[u32], w: u32, h: u32) {
+/// Copies editor pixels into the device context unchanged, for painters that already use the published palette.
+pub fn blit_raw(hdc: HDC, px: &[u32], w: u32, h: u32) {
     unsafe {
         let mut bmi: BITMAPINFO = std::mem::zeroed();
         bmi.bmiHeader = BITMAPINFOHEADER {

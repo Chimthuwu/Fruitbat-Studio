@@ -795,7 +795,7 @@ mod win32 {
             self.last_kit = self.logic.shared.kit_version.load(Ordering::Acquire);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
             self.canvas.copy_to_xrgb(&mut self.buf);
-            pw::blit(hdc, &self.buf, self.size.0, self.size.1);
+            pw::blit_raw(hdc, &self.buf, self.size.0, self.size.1);
             pw::end_paint(self.hwnd, &ps);
         }
     }
