@@ -79,5 +79,10 @@ ASIOGetChannelInfo  // _Z18ASIOGetChannelInfoP15ASIOChannelInfo
 ## Verification
 
 `cargo +stable-x86_64-pc-windows-gnu test -p os-app` runs the full `os-app` test
-binary to completion (1081 tests at last count). A green run means the toolchain
-is correctly configured.
+binary to completion. A green run means the toolchain is correctly configured.
+The suite grows with each feature, so no fixed test count is printed here; get
+the current one from the run's own summary line:
+
+```bash
+cargo +stable-x86_64-pc-windows-gnu test -p os-app --bin lemonstudio 2>&1 | grep '^test result:'
+```

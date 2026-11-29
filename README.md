@@ -45,9 +45,11 @@
   ALSA and Core Audio.
 - **Modular patching:** connect LFOs, random sources and audio followers to instrument, effect and mixer parameters on
   the fly.
-- **Multi-DAW project support:** the project layer is aimed at interchange rather than lock-in — **DAWproject**, the
-  open XML-based project format from Bitwig and PreSonus, plus other DAWs' save formats, with FruitBat's own lossless
-  `.lemon` file as the native save. Interchange is still landing in the pre-alpha; the audit below tracks what is live.
+- **Multi-DAW project support (in progress):** the project layer is aimed at interchange rather than lock-in —
+  **DAWproject**, the open XML-based project format from Bitwig and PreSonus, is the interchange target, with FruitBat's
+  own lossless `.lemon` file as the native save. DAWproject reading today handles FruitBat-authored archives only:
+  opening a set written by another DAW is not yet supported. Interchange is still landing in the pre-alpha; the audit
+  below tracks what is live.
 - **Clip launcher:** scenes, clips, launch quantisation and keyboard navigation, alongside the classic playlist.
 - **Custom UI aesthetic:** deep botanical greens, passionfruit purples and midnight obsidian styling, with Meridian,
   Lemon, Lemon Industrial and Citrus skins.

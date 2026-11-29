@@ -121,15 +121,18 @@ already in the tree — no tasks for those.
 - [ ] **Record knob automation into clips, first slice** [P3] [size:L] - In-flight list: "record into automation clips (clip curves + LFO exist)". First slice only: a knob drag on a mixer track during playback records into that track's automation clip.
   Done when: a test drags a knob during playback and the clip gains matching points, one undo step.
   Source: todo In flight / partial, "Automation".
-- [ ] **Replace the stale build-doc test total with a reproducible check** [P3] [size:S] - `docs/build.md` still says the os-app suite has 1081 tests; remove the fixed stale total or date it and document a command that obtains the current count.
+- [x] **Replace the stale build-doc test total with a reproducible check** [P3] [size:S] - `docs/build.md` still says the os-app suite has 1081 tests; remove the fixed stale total or date it and document a command that obtains the current count.
   Done when: the verification instructions no longer present 1081 as the current total and a reader can reproduce the count locally.
   Source: `docs/build.md` §Verification; `docs/AUDIT-2026-11-22-fruitbat-deep.md` §5.
-- [ ] **Correct the clip launcher minimum-row documentation** [P3] [size:S] - `docs/clip-launcher.md` says `MIN_ROW = 22`, while `views/launcher.rs` currently defines `MIN_ROW = 44`.
+  2026-11-30: the fixed count is gone; §Verification now shows a pipe to `grep '^test result:'` on the focused test command.
+- [x] **Correct the clip launcher minimum-row documentation** [P3] [size:S] - `docs/clip-launcher.md` says `MIN_ROW = 22`, while `views/launcher.rs` currently defines `MIN_ROW = 44`.
   Done when: the documented minimum matches the code and a search finds no stale 22 px launcher minimum.
   Source: `docs/clip-launcher.md` §S3; `crates/os-app/src/views/launcher.rs:31`; deep audit §5.
-- [ ] **Clarify DAWproject import support in the README** [P3] [size:S] - the Features paragraph suggests other DAWs' project files are supported, but current DAWproject reading handles Fruitbat-authored archives only.
+  2026-11-30: §S3 now says `MIN_ROW = 44 px`; a search of the docs finds no stale 22 px launcher minimum.
+- [x] **Clarify DAWproject import support in the README** [P3] [size:S] - the Features paragraph suggests other DAWs' project files are supported, but current DAWproject reading handles Fruitbat-authored archives only.
   Done when: README states the current import boundary and does not imply third-party DAWproject files can already be opened.
   Source: README.md Features; todo project-file status at lines 937-948.
+  2026-11-30: the Features bullet now says DAWproject reading handles FruitBat-authored archives only and other DAWs' sets are not yet importable.
 
 ## P0 - data loss and broken build
 

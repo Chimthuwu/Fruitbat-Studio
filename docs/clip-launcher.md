@@ -178,7 +178,7 @@ row size (§1). What is still missing when a set grows:
 
 - ~~horizontal scroll for many tracks, and a minimum column width so names stay readable~~ done:
   in this grid a track is a row, so many tracks scroll up and down and many scenes sideways (8
-  scenes, `MIN_COL` = 96 px, `MIN_ROW` = 22 px, wheel and Shift+wheel in `views::launcher::wheel`);
+  scenes, `MIN_COL` = 96 px, `MIN_ROW` = 44 px, wheel and Shift+wheel in `views::launcher::wheel`);
 - grouping: a launcher column for a **bus** is currently skipped (a bus has no lane). Bitwig shows
   group tracks; decide whether a bus gets a column that only shows its return;
 - the mixer itself should be able to show the same left-to-right order as the launcher when both
