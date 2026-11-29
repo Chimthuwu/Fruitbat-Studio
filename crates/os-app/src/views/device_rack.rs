@@ -12,7 +12,7 @@ use os_ui::{Color, Rect, kit};
 use crate::app::{Action, ModStripVisibility, State};
 use crate::plugins::Plugins;
 use crate::rack_ui::{DrumMode, EDITOR_TAB, EDITOR_SUBTAB, EDITOR_BANK, EDITOR_PAD, EDITOR_OPEN, EDITOR_EQ_TOKEN, EDITOR_EQ_GRAPH};
-use crate::device_rack::{self, Device, DeviceKind, RackParam, HEADER_H, TILE_HEAD, RackAct};
+use crate::device_rack::{self, Device, DeviceKind, RackParam, HEADER_H, TILE_HEAD, TILE_STRIP_H, RackAct};
 use crate::history::ChannelControl;
 use crate::icons::{self, Icon};
 use crate::views::{Ui, fnt, FrameInfo};
@@ -107,7 +107,7 @@ pub(crate) fn layout(s: &State, r: Rect) -> Vec<(Device, Rect)> {
     device_rack::rack_chain(s)
         .into_iter()
         .scan(body.x - scroll, |x, d| {
-            let w = tile_width(s, &d, editor_h(body.h));
+            let w = tile_width(s, &d, editor_h(&d, body.h));
             let tile = Rect::new(*x, body.y, w, body.h);
             *x += w + GAP;
             Some((d, tile))
@@ -133,7 +133,7 @@ fn plugin_name<'a>(s: &'a State, d: &'a Device) -> &'a str {
 pub(crate) fn content_w(s: &State) -> f32 {
     let r = panel_rect(s, s.screen.0, s.screen.1);
     let body_h = (r.h - HEADER_H).max(0.0);
-    device_rack::rack_chain(s).iter().map(|d| tile_width(s, d, editor_h(body_h)) + GAP).sum()
+    device_rack::rack_chain(s).iter().map(|d| tile_width(s, d, editor_h(d, body_h)) + GAP).sum()
 }
 
 /// The rack's horizontal scroll clamped to what the panel's width `w` can show.
@@ -151,7 +151,7 @@ pub(crate) fn wheel(s: &mut State, r: Rect, x: f32, y: f32, d: f32) -> bool {
     }
     if let Some((dev, tile)) = layout(s, r).into_iter().find(|(_, t)| t.contains(x, y)) {
         if let Some(key) = dev.key {
-            let b = body(tile);
+            let b = tile_editor_body(tile, &dev);
             let max = s.device_rack_params.get(&key).map_or(0.0, |ps| scroll_max(b, ps));
             if max > 0.0 {
                 let at = s.device_rack_tile_scroll.entry(key).or_insert(0.0);
@@ -199,16 +199,29 @@ pub fn device_keys(s: &State) -> Vec<usize> {
     layout(s, r).into_iter().filter_map(|(d, _)| d.key).collect()
 }
 
-/// The height a tile's editor is given in a panel body `body_h` tall. The tile's width is measured against this — not
-/// the whole tile — or the header would make the editor taller than it really is, and the editor would be drawn
-/// height-limited inside a body-sized image: a column of its background down the tile's right edge.
-fn editor_h(body_h: f32) -> f32 {
-    (body_h - TILE_HEAD).max(1.0)
+/// The height a tile's editor is given in a panel body `body_h` tall. The header always comes off it, and a channel
+/// tile's wrapper strip too. The tile's width is measured against this — not the whole tile — or the header would
+/// make the editor taller than it really is, and the editor would be drawn height-limited inside a body-sized image:
+/// a column of its background down the tile's right edge.
+fn editor_h(d: &Device, body_h: f32) -> f32 {
+    (body_h - TILE_HEAD - strip_h(d)).max(1.0)
 }
 
-/// A tile's editor body: what is under its header.
+/// The wrapper strip's height for a device: zero for tiles without a channel.
+fn strip_h(d: &Device) -> f32 {
+    if matches!(d.kind, DeviceKind::Instrument(_)) { TILE_STRIP_H } else { 0.0 }
+}
+
+/// A tile's body: everything under its header, strip included.
 fn body(tile: Rect) -> Rect {
     Rect::new(tile.x, tile.y + TILE_HEAD, tile.w, (tile.h - TILE_HEAD).max(0.0))
+}
+
+/// A tile's editor rect: under its header and, for a channel tile, under its wrapper strip.
+fn tile_editor_body(tile: Rect, d: &Device) -> Rect {
+    let b = body(tile);
+    let top = strip_h(d);
+    Rect::new(b.x, b.y + top, b.w, (b.h - top).max(0.0))
 }
 
 /// Paints the rack panel over `r` (its splitter, header and device tiles).
@@ -349,12 +362,11 @@ fn tile_paint(ui: &mut Ui, s: &State, plugins: &Plugins, i: usize, d: Device, ti
     let drum = d.key.is_some_and(|_| matches!(crate::rack_ui::ui(plugin_name(s, &d)), Some(crate::rack_ui::Ui::Drum)));
     // The EQ's dock hides its fader bank by default; its header button reveals it in place.
     let eq = d.key.is_some_and(|_| matches!(crate::rack_ui::ui(plugin_name(s, &d)), Some(crate::rack_ui::Ui::Eq)));
-    // The button cluster's left edge — the drum's flip or the pop-out alone — and the channel's knobs in front of it,
-    // which the name gives room to (only an instrument has a channel behind its tile). A docked editor keeps its own
-    // page strip in the body (the Trio and Sampler both do), so the tile adds no page buttons here.
+    // The button cluster's left edge — the drum's flip or the pop-out alone. A docked editor keeps its own page
+    // strip in the body (the Trio and Sampler both do), so the tile adds no page buttons here. The channel's
+    // PAN / VOL / PITCH moved out of this header into the wrapper strip below it.
     let cluster = tile.right() - if drum { 66.0 } else { 44.0 } - if eq { 56.0 } else { 0.0 };
-    let knobs = matches!(d.kind, DeviceKind::Instrument(_)).then(|| cluster - 8.0 - KNOB_STEP * 3.0);
-    let room = knobs.unwrap_or(cluster) - 6.0 - (tile.x + 24.0);
+    let room = cluster - 6.0 - (tile.x + 24.0);
     if meridian {
         ui.c.text_clip(os_ui::Font::condensed(12, 4).bold(), tile.x + 28.0, cy - 8.0, room.max(12.0), t.text, &d.name.to_uppercase());
     } else {
@@ -426,11 +438,12 @@ fn tile_paint(ui: &mut Ui, s: &State, plugins: &Plugins, i: usize, d: Device, ti
         ui.c.fill_rrect(b, 3.0, if on { t.accent.with_alpha(150) } else if hov { t.s(0x333a3e) } else { t.s(0x252a2d) });
         ui.c.text_center(fnt(9.0), b, if on { t.glyph } else { t.text_dim }, "FADERS");
     }
-    // The channel's PAN / VOL / PITCH, in the header beside the name.
-    if let (DeviceKind::Instrument(row), Some(left)) = (d.kind, knobs) {
-        channel_knobs(ui, s, row, left, cy);
+    // A channel tile's wrapper strip sits between the header and the editor: ON / PAN / VOL / PITCH / TRACK.
+    let full_body = body(tile);
+    if let DeviceKind::Instrument(row) = d.kind {
+        wrapper_strip(ui, s, row, d.kind, d.on, Rect::new(full_body.x, full_body.y, full_body.w, TILE_STRIP_H));
     }
-    let body = body(tile);
+    let body = tile_editor_body(tile, &d);
     if meridian {
         ui.c.fill_rect(body, t.s(0x0d1013));
         ui.c.stroke_rrect(body.inset(1.0), 0.0, 1.0, t.toolbar_line);
@@ -482,8 +495,34 @@ fn container_body(ui: &mut Ui, s: &State, body: Rect, t: u16, k: u8) {
     ui.c.pop_clip();
 }
 
-/// The channel's PAN / VOL / PITCH, in a tile's header where the plugin window's strip has them: dragging one up /
-/// down sets it through the channel's undo-aware path. Each knob carries its own word (VOL, PAN) or its value (the
+/// The device wrapper's strip: the channel's ON / PAN / VOL / PITCH and its mixer TRACK, between the tile's header
+/// and its editor. The knobs are the plugin window strip's controls, now in one place; each drag is one undo run
+/// through the channel's setter. RANGE is deliberately absent (project-wide plan).
+fn wrapper_strip(ui: &mut Ui, s: &State, row: usize, kind: DeviceKind, on: bool, strip: Rect) {
+    let t = ui.t;
+    ui.c.fill_rect(strip, t.s(0x171b1d));
+    ui.c.fill_rect(Rect::new(strip.x, strip.bottom() - 1.0, strip.w, 1.0), t.splitter_dark);
+    let cy = strip.cy();
+    let on_b = Rect::new(strip.x + 6.0, cy - 8.0, 30.0, 16.0);
+    let hov = ui.hit(on_b, Action::DeviceRack(RackAct::ToggleOn(kind)), "Click to turn the device on / off");
+    let ink = if on { t.accent } else { t.text_dim };
+    ui.c.fill_rrect(on_b, 3.0, if on { ink.with_alpha(50) } else if hov { t.s(0x2b3134) } else { t.s(0x222629) });
+    ui.c.text_center(fnt(9.0), on_b, ink, "ON");
+    channel_knobs(ui, s, row, strip.x + 44.0, cy);
+    let track = s.project.channels.get(row).map_or(0, |c| c.mixer_track);
+    let box_ = Rect::new(strip.right() - 78.0, cy - 9.0, 72.0, 18.0);
+    let hov = ui.hit(
+        box_,
+        Action::DeviceRack(RackAct::TrackBox { row, track }),
+        "TRACK: drag up / down to set the channel's mixer track, double click to show the mixer",
+    );
+    ui.c.fill_rrect(box_, 3.0, if hov { t.s(0x2b3134) } else { t.s(0x1b1f21) });
+    ui.c.stroke_rrect(box_, 3.0, 1.0, t.splitter_dark);
+    ui.c.text_center(fnt(9.5), box_, t.text, &format!("TRACK {track}"));
+}
+
+/// The channel's PAN / VOL / PITCH, in a tile's wrapper strip where the plugin window's strip has them: dragging one
+/// up / down sets it through the channel's undo-aware path. Each knob carries its own word (VOL, PAN) or its value (the
 /// pitch's semitones) in its own colour, so the row needs no caption. Those words and colours are a stopgap — user-set
 /// labels and colours are on `todo.md`.
 pub(crate) const KNOB_STEP: f32 = 28.0;
@@ -605,7 +644,8 @@ pub(crate) fn param_dial(s: &State, key: usize, id: u32) -> Option<Rect> {
     let (_, tile) = layout(s, panel_rect(s, w, h)).into_iter().find(|(d, _)| d.key == Some(key))?;
     let params = s.device_rack_params.get(&key)?;
     let i = params.iter().position(|p| p.id == id)?;
-    let body = body(tile);
+    let d = crate::device_rack::rack_chain(s).into_iter().find(|d| d.key == Some(key))?;
+    let body = tile_editor_body(tile, &d);
     let scroll = s.device_rack_tile_scroll.get(&key).copied().unwrap_or(0.0);
     let (_, cell) = *grid(body, params, scroll).cells.iter().find(|(j, _)| *j == i)?;
     Some(Rect::new(cell.x + 4.0, cell.y + 18.0, CELL_W - 8.0, CELL_H - 20.0))

@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
-use crate::app::{App, Drag, ModStripVisibility, State};
+use crate::app::{App, Drag, ModStripVisibility, State, Win};
 use crate::history::ChannelControl;
 use crate::plugins::{Plugins, RackDue};
 
@@ -42,9 +42,13 @@ pub const DEFAULT_H: f32 = 420.0;
 /// The rack panel's own header row (DEVICE RACK, track name, Add / Pin / Hide / Pop-out), and the collapsed
 /// rack's whole height. Device tiles have their own, shorter header ([`TILE_HEAD`]).
 pub const HEADER_H: f32 = 42.0;
-/// A device tile's header: the LED, name, channel knobs and tile buttons, in one compact row. It is shorter than the
-/// rack's header so the device editor gets the rest of the tile.
+/// A device tile's header: the LED, name, tile buttons and (for non-channel devices) nothing else. It is shorter than
+/// the rack's header so the device editor gets the rest of the tile.
 pub const TILE_HEAD: f32 = 30.0;
+/// The device wrapper's strip, between a channel tile's header and its editor: ON / PAN / VOL / PITCH / TRACK, the
+/// controls the plugin window's strip carries. Only instrument tiles own a channel, so only they show it (RANGE is
+/// gone project-wide). The editor body starts below it.
+pub const TILE_STRIP_H: f32 = 30.0;
 /// Width of a device tile (rows stack name above bar, so it stays narrow): 4 tiles fit a 1229 px window.
 pub const TILE_W: f32 = 280.0;
 /// Padding between a tile's edge and the device controls drawn in it.
@@ -556,8 +560,12 @@ pub enum RackAct {
     EditorFlip { key: usize },
     /// The flipped cards' Load: the picker lives in the full editor, so pop its window out.
     EditorOpen { key: usize },
-    /// A header knob of the tile's channel pressed at normalized `v` — it drags from there.
+    /// A header knob of the tile's channel pressed at normalized `v` — it drags from there. Declared here for the
+    /// tile's wrapper strip (the controls used to live in the header); see [`TILE_STRIP_H`].
     ChannelKnob { row: usize, which: ChannelControl, v: f64 },
+    /// The strip's TRACK box pressed: drag up / down to set the channel's mixer track (one undo run), double click
+    /// shows the mixer.
+    TrackBox { row: usize, track: u16 },
     /// The device menu's Remove: delete the device from its chain.
     Remove(DeviceKind),
     /// The device menu's Replace (the instrument): the device browser, whose instrument pick replaces it.
@@ -945,6 +953,22 @@ pub fn run(app: &mut App, act: RackAct) {    match act {
             app.invalidate();
         }
         RackAct::EditorOpen { key } => pop_out(app, key),
+        RackAct::TrackBox { row, track } => {
+            // A second press on the box opens the mixer at the channel's track; one press starts the same drag the
+            // channel rack's mixer box uses, so the edit is one undo run through `channel_control`.
+            let now = std::time::Instant::now();
+            let double = app.state.device_rack_knob_click.is_some_and(|(r, w, t)| {
+                r == row && w == ChannelControl::Track && now.duration_since(t).as_millis() < 400
+            });
+            app.state.device_rack_knob_click = if double { None } else { Some((row, ChannelControl::Track, now)) };
+            if double {
+                app.state.raise(Win::Mixer);
+                app.invalidate();
+                return;
+            }
+            app.drag = Some(Drag::RackMixer { ch: row, y0: app.mouse.1, v0: track });
+            app.invalidate();
+        }
         RackAct::ChannelKnob { row, which, v } => {
             // A second press on the same knob inside the double-click window resets it (centre for pan and pitch, full
             // for volume) — the plugin window's strip does the same.
@@ -1969,8 +1993,8 @@ mod tests {
         assert!(app.state.modulation.get(id).is_none(), "the button's action removes it");
     }
 
-    /// A device tile's header is shorter than the rack's, and every control in it — LED, name, channel knobs, menu
-    /// and pop-out — still fits inside that shorter row.
+    /// A device tile's header is shorter than the rack's, and the channel's controls now sit in their own strip
+    /// between that header and the editor: ON / PAN / VOL / PITCH / TRACK, all inside the strip's rows.
     #[test]
     fn the_tile_header_is_short_and_keeps_every_control() {
         let Ok(mut c) = os_ui::Canvas::new(1920, 1080, 1.0) else { return };
@@ -1982,19 +2006,34 @@ mod tests {
             .find(|(d, _)| matches!(d.kind, DeviceKind::Instrument(_)))
             .expect("the instrument tile");
         let head = os_ui::Rect::new(tile.x, tile.y, tile.w, TILE_HEAD);
+        let strip = os_ui::Rect::new(tile.x, tile.y + TILE_HEAD, tile.w, TILE_STRIP_H);
         let knobs: Vec<_> = app
             .hits
             .iter()
             .filter(|h| matches!(h.action, Action::DeviceRack(RackAct::ChannelKnob { .. })))
             .collect();
-        assert_eq!(knobs.len(), 3, "VOL, PAN and PITCH stay in the header");
+        assert_eq!(knobs.len(), 3, "PAN, VOL and PITCH live in the strip");
         for h in knobs {
             assert!(
-                h.rect.y >= head.y - 0.01 && h.rect.bottom() <= head.bottom() + 0.01,
-                "a channel knob fits the compact header: {:?} in {head:?}",
+                h.rect.y >= strip.y - 0.01 && h.rect.bottom() <= strip.bottom() + 0.01,
+                "a channel knob fits the wrapper strip: {:?} in {strip:?}",
                 h.rect
             );
+            assert!(h.rect.bottom() <= head.bottom() + TILE_STRIP_H + 0.01);
         }
+        let track = app
+            .hits
+            .iter()
+            .find(|h| matches!(h.action, Action::DeviceRack(RackAct::TrackBox { .. })))
+            .expect("the strip has a TRACK box");
+        assert!(track.rect.y >= strip.y - 0.01 && track.rect.bottom() <= strip.bottom() + 0.01);
+        let ons: Vec<_> = app
+            .hits
+            .iter()
+            .filter(|h| h.action == Action::DeviceRack(RackAct::ToggleOn(d.kind)))
+            .collect();
+        assert_eq!(ons.len(), 2, "the header LED and the strip's ON button both switch the device");
+        assert!(ons.iter().any(|h| h.rect.y >= strip.y - 0.01 && h.rect.bottom() <= strip.bottom() + 0.01), "ON is in the strip");
         let key = d.key.unwrap();
         for act in [RackAct::Menu(key), RackAct::PopOut(key), RackAct::ToggleOn(d.kind)] {
             let h = app
@@ -2008,6 +2047,60 @@ mod tests {
                 h.rect
             );
         }
+    }
+
+    /// The strip's controls write to the device's channel: a knob drag changes the channel value, the TRACK box
+    /// steps its mixer track, and only the tile that owns a channel draws a strip.
+    #[test]
+    fn the_wrapper_strip_edits_the_device_channel() {
+        let Ok(mut c) = os_ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = full_chain_app();
+        let (inst, _) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Instrument(_)))
+            .expect("the instrument tile");
+        let DeviceKind::Instrument(row) = inst.kind else { unreachable!() };
+        // Start well below the last insert so a drag up has room to move.
+        app.channel_control(row, ChannelControl::Track, |ch| ch.mixer_track = 2);
+        app.paint(&mut c, None);
+        let (inst, _) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Instrument(_)))
+            .expect("the instrument tile");
+        let DeviceKind::Instrument(row) = inst.kind else { unreachable!() };
+        let vol = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(h.action, Action::DeviceRack(RackAct::ChannelKnob { row: r, which: ChannelControl::Volume, .. }) if r == row))
+            .map(|h| h.rect)
+            .expect("the strip's VOL knob");
+        let before = app.state.project.channels[row].volume;
+        app.mouse_move(vol.cx(), vol.cy());
+        app.mouse_down();
+        app.mouse_move(vol.cx(), vol.cy() - 40.0);
+        app.mouse_up();
+        let after = app.state.project.channels[row].volume;
+        assert!(after > before + 0.1, "dragging VOL up raises the channel's volume: {before} -> {after}");
+
+        let box_ = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| matches!(h.action, Action::DeviceRack(RackAct::TrackBox { row: r, .. }) if r == row))
+            .map(|h| h.rect)
+            .expect("the strip's TRACK box");
+        let track0 = app.state.project.channels[row].mixer_track;
+        app.mouse_move(box_.cx(), box_.cy());
+        app.mouse_down();
+        app.mouse_move(box_.cx(), box_.cy() - 30.0);
+        app.mouse_up();
+        let track1 = app.state.project.channels[row].mixer_track;
+        assert!(track1 > track0, "dragging TRACK up moves the channel to a higher insert: {track0} -> {track1}");
+
+        let knobs = app.hits.iter().filter(|h| matches!(h.action, Action::DeviceRack(RackAct::ChannelKnob { .. }))).count();
+        let tracks = app.hits.iter().filter(|h| matches!(h.action, Action::DeviceRack(RackAct::TrackBox { .. }))).count();
+        assert_eq!((knobs, tracks), (3, 1), "only the instrument tile has a channel strip");
     }
 
     /// The modulator editor opens directly above its slot (and may stand over the browser), not at a remembered

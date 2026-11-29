@@ -62,9 +62,10 @@ already in the tree — no tasks for those.
   Done when: `cargo test -p freqbat` passes and CI builds it; third-party notices remain consistent.
   Source: todo P2 item "FreqBat is not built"; recommended un-park choice at todo.md lines 136-137 (build without an editor).
   2026-11-30: `plugins/freqbat` is a workspace member with the stale `editor.rs`/`view.rs` removed (snapshot `af9463ca`); `cargo +stable-x86_64-pc-windows-gnu test -p freqbat` → 3 passed / 0 failed, and `cargo test -p notices` → 3 passed / 0 failed after `cargo fetch --locked` populated the offline registry cache. CI's workspace commands now build it.
-- [ ] **Device wrapper strip controls in dock tiles** [P2] [size:M] - add the decided ON/PAN/VOL/PITCH/TRACK controls in a dedicated row between the tile header and editor body, wired through the device channel's existing control setters; omit RANGE in line with the project-wide range-removal plan.
+- [x] **Device wrapper strip controls in dock tiles** [P2] [size:M] - add the decided ON/PAN/VOL/PITCH/TRACK controls in a dedicated row between the tile header and editor body, wired through the device channel's existing control setters; omit RANGE in line with the project-wide range-removal plan.
   Done when: a docked tile renders and edits each strip control and a regression test confirms changes reach the device channel without affecting pop-out behavior.
   Source: todo ACTIVE Dock UI section, "Device wrapper strip in the tile top bar".
+  2026-11-30: instrument tiles now draw a `TILE_STRIP_H` (30 px) wrapper strip below their header (decision checkpoint `19ff383`): an ON button, PAN/VOL/PITCH knobs moved out of the header, and a draggable TRACK box (double click shows the mixer). Knobs use `RackAct::ChannelKnob` / `Drag::RackStrip` / `set_channel_knob`; TRACK uses `Drag::RackMixer` / `channel_control`. Editor geometry (`editor_h`, `editor_body`, wheel and `param_dial`) accounts for the strip; non-channel tiles are unchanged. Tests `the_tile_header_is_short_and_keeps_every_control` and `the_wrapper_strip_edits_the_device_channel` pass; full os-app suite 1292 passed / 0 failed / 62 ignored.
 - [ ] **Reusable HSV colour picker widget** [P2] [size:M] - roadmap §3.1: the palette is limited; build one picker widget (hue control + saturation/value area, arbitrary colours, preview before apply) that the track/clip/mixer colour menus can all open.
   Done when: the widget exists with a test that dragging it selects an arbitrary RGB and preview-then-apply round-trips; one menu uses it.
   Source: todo roadmap 2026-11-23 §3.1.
@@ -570,11 +571,12 @@ exact file:line refs (rack_ui.rs size/fit logic, kit/eq.rs, kit/lemon.rs, kit/in
       Sampler name un-map (plain sampler keeps the parameter grid), Trio `hosted: false` (own tab strip, no squash)
       + aspect-fit blit + draggable knobs (`ParamSet`), drum flip button + crop helper (`drum_half`) + pop-out
       arrow icon (wrench stays the device wrapper's).
-- [ ] **Device wrapper strip in the tile top bar.** ON/PAN/VOL/PITCH/RANGE/TRACK controls (as the plugin
+- [x] **Device wrapper strip in the tile top bar.** ON/PAN/VOL/PITCH/RANGE/TRACK controls (as the plugin
       window's strip, plugin_window/mod.rs + `FrameEvent::*`) need a taller tile top bar (HEADER_H=23 won't
       fit knobs): new strip row between tile header and editor body, wired to the device's channel via the
-      `open_editor` lookup + `channel_control` setters, with a `Drag::WrapKnob`-style drag. Design decided;
-      not yet built.
+      `open_editor` lookup + `channel_control` setters, with a `Drag::WrapKnob`-style drag. Built 2026-11-30 as a
+      30 px strip below the tile header (ON/PAN/VOL/PITCH/TRACK, no RANGE), reusing `RackStrip`/`RackMixer` drags
+      rather than a new drag type; see the checked item at the top of this file.
 - [ ] **Device rename missing.** The tile context menu has no Rename — add it (same UX as the arranger's
       audio-clip rename: inline edit on the device name, written back to the device/plugin state).
 - [ ] **Lemon Delay still shows generic UI in the dock** — likely its editor fails the fit check (too big for the
@@ -1241,3 +1243,4 @@ After implementing the above changes:
 
 - 2026-11-29 — Should the track Colour menu recolour a whole Shift+click selection? Chose: apply to all selected tracks when the right-clicked lane is inside the range; only that lane when outside. Checkpoint SHA: `e8627df64c92332a9f28b707929bdc8ad4964b5f`.
 - 2026-11-30 — What drag sensitivity should the short launcher volume fader use? Chose: map the visible fader hit height to the full 0..1 range via a per-drag rate override, leaving the mixer path unchanged. Checkpoint SHA: `cb4f34188b9987b16f16ec16047ca5354dd5f4ce`.
+- 2026-11-30 — Where do the docked wrapper-strip controls live, and which tiles get them? Chose: dedicated row under the header on instrument tiles only (the only devices with a channel); move PAN/VOL/PITCH there, add ON and TRACK, omit RANGE; reuse the existing undo-aware rack setter paths. Checkpoint SHA: `19ff383`.
