@@ -38,9 +38,10 @@ already in the tree — no tasks for those.
   Done when: a regression test assigns and unassigns a linked lane in a project with two arrangements and both arrangements retain matching links through undo/redo.
   Source: `docs/unified-track-audit.md` §"Confirming disconnects and risks" (link writes) and §"Bounded follow-up sequence"; `track_links.rs::set_link`.
   2026-11-30: `set_link` now updates every arrangement; `audio_links_stay_in_sync_across_arrangements_and_history` covers assign/unassign and undo/redo for both arrangements (focused test passes).
-- [ ] **Add a Linear track relationship validator** [P2] [size:S] - define test/debug invariants for owned lane, mixer strip, channel and arrangement links, including explicit Bus and legacy unbound-lane exceptions; do not silently repair malformed files.
+- [x] **Add a Linear track relationship validator** [P2] [size:S] - define test/debug invariants for owned lane, mixer strip, channel and arrangement links, including explicit Bus and legacy unbound-lane exceptions; do not silently repair malformed files.
   Done when: a validator reports a deliberately inconsistent track/link fixture and accepts valid Linear, Bus and Classic fixtures.
   Source: `docs/unified-track-audit.md` §"Bounded follow-up sequence" item 1.
+  2026-11-30: added read-only `track_links::relationship_errors`; it checks owned lanes/strips/channels, MIDI routing and every arrangement's link parity while allowing Bus tracks and unbound Classic links. `relationship_validator_checks_linear_links_and_legacy_exceptions` passes.
 - [ ] **Keep orphan automation targets discoverable after mixer reorders** [P2] [size:M] - preserve unresolved or unassigned targets in the Unassigned/master group rather than silently binding them to a different track after a mixer reorder.
   Done when: a regression test reorders mixer tracks and confirms an unresolved target remains visible in Unassigned and never resolves to another track.
   Source: `docs/unified-track-audit.md` rows "Automation targets and bound lanes" and §"Bounded follow-up sequence" item 5.

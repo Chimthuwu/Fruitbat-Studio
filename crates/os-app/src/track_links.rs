@@ -491,6 +491,91 @@ pub fn bind_take(s: &mut State, i: usize) {
     }
 }
 
+/// Checks the denormalized track relationships without changing the project. Legacy projects with no Linear track
+/// records may keep their positional playlist links and unowned lanes; only tracks in the explicit model are checked.
+pub fn relationship_errors(project: &os_model::Project) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut lanes = std::collections::HashSet::new();
+    let mut strips = std::collections::HashSet::new();
+    let mut channels = std::collections::HashSet::new();
+
+    for (index, track) in project.tracks.iter().enumerate() {
+        if !project.mixer.iter().any(|m| m.index == track.mixer_strip) {
+            errors.push(format!("track {index} refers to missing mixer strip {}", track.mixer_strip));
+        }
+        if !strips.insert(track.mixer_strip) {
+            errors.push(format!("multiple tracks own mixer strip {}", track.mixer_strip));
+        }
+
+        let expected_link = match track.kind {
+            os_model::TrackKind::Bus => {
+                if track.playlist_lane != 0 {
+                    errors.push(format!("bus track {index} owns playlist lane {}", track.playlist_lane));
+                }
+                if track.channel.is_some() {
+                    errors.push(format!("bus track {index} has an instrument channel"));
+                }
+                None
+            }
+            os_model::TrackKind::Audio => {
+                if track.playlist_lane == 0 {
+                    errors.push(format!("audio track {index} has no playlist lane"));
+                } else if !lanes.insert(track.playlist_lane) {
+                    errors.push(format!("multiple tracks own playlist lane {}", track.playlist_lane));
+                }
+                if track.channel.is_some() {
+                    errors.push(format!("audio track {index} has an instrument channel"));
+                }
+                Some(TrackLink::audio(track.mixer_strip))
+            }
+            os_model::TrackKind::Midi => {
+                if track.playlist_lane == 0 {
+                    errors.push(format!("MIDI track {index} has no playlist lane"));
+                } else if !lanes.insert(track.playlist_lane) {
+                    errors.push(format!("multiple tracks own playlist lane {}", track.playlist_lane));
+                }
+                match track.channel {
+                    Some(channel) => {
+                        if !channels.insert(channel) {
+                            errors.push(format!("multiple tracks own channel {channel}"));
+                        }
+                        match project.channel(channel) {
+                            Some(c) if c.mixer_track != track.mixer_strip => errors.push(format!(
+                                "MIDI track {index} channel {channel} routes to strip {}, expected {}",
+                                c.mixer_track, track.mixer_strip
+                            )),
+                            None => errors.push(format!("MIDI track {index} refers to missing channel {channel}")),
+                            _ => {}
+                        }
+                        Some(TrackLink::instrument(channel))
+                    }
+                    // A deleted legacy channel leaves an instrument track with no linkable channel.
+                    None => Some(TrackLink::NONE),
+                }
+            }
+        };
+
+        if let Some(expected_link) = expected_link.filter(|_| track.playlist_lane > 0) {
+            let lane_index = usize::try_from(track.playlist_lane - 1).ok();
+            for (arr_index, arrangement) in project.arrangements.iter().enumerate() {
+                match lane_index.and_then(|lane| arrangement.tracks.get(lane)) {
+                    Some(lane) if lane.link == expected_link => {}
+                    Some(lane) => errors.push(format!(
+                        "arrangement {arr_index} lane {} link {:?} does not match track {index} link {:?}",
+                        track.playlist_lane, lane.link, expected_link
+                    )),
+                    None => errors.push(format!(
+                        "arrangement {arr_index} is missing track {index}'s lane {}",
+                        track.playlist_lane
+                    )),
+                }
+            }
+        }
+    }
+
+    errors
+}
+
 /// Select ▸ Channels and playlist tracks routed to this track: the playlist tracks linked to `mixers` (audio tracks)
 /// or to a channel using them (instrument tracks), top to bottom.
 pub fn tracks_routed_to(s: &State, mixers: &[u16]) -> Vec<u16> {
@@ -775,6 +860,36 @@ mod tests {
         let t = app.state.project.tracks.last().unwrap().clone();
         assert_eq!(lane_track(&app.state, t.playlist_lane as u16 - 1).unwrap().id, t.id);
         assert!(lane_track(&app.state, t.playlist_lane as u16).is_none(), "only its own row");
+    }
+
+    #[test]
+    fn relationship_validator_checks_linear_links_and_legacy_exceptions() {
+        let mut classic = app();
+        crate::playlist::arr_mut(&mut classic.state).tracks[0].link = TrackLink::audio(3);
+        assert!(relationship_errors(&classic.state.project).is_empty(), "legacy unbound links are valid");
+
+        let mut linear = app();
+        crate::playlist::arr_mut(&mut linear.state);
+        for kind in ["audio", "midi", "bus"] {
+            crate::control::apply(
+                &mut linear.state,
+                &crate::control::By::User,
+                None,
+                vec![crate::control::command::Command::TrackCreate {
+                    kind: kind.into(),
+                    name: None,
+                    color: None,
+                }],
+            )
+            .unwrap();
+        }
+        assert!(relationship_errors(&linear.state.project).is_empty(), "valid Audio, MIDI and Bus relationships");
+
+        let mut inconsistent = linear.state.project.clone();
+        let lane = inconsistent.tracks.iter().find(|track| track.kind == os_model::TrackKind::Audio).unwrap().playlist_lane as usize - 1;
+        inconsistent.arrangements[0].tracks[lane].link = TrackLink::NONE;
+        let errors = relationship_errors(&inconsistent);
+        assert!(errors.iter().any(|error| error.contains("arrangement 0 lane")), "reports the broken arrangement link: {errors:?}");
     }
 
     /// Deleting a linked mixer track or channel unlinks its tracks; the others follow the renumbering.
