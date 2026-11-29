@@ -50,9 +50,10 @@ already in the tree — no tasks for those.
   Done when: tests cover solo toggles from playlist and mixer and verify the launcher and playlist header report the same state for the selected track.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/playlist.rs::track_soloed`.
   2026-11-30: `track_soloed` now combines playlist solo with the linked strip's enabled mixer-solo state; the playlist header delegates to it, and the launcher test covers both playlist and mixer solo toggles. Focused test passes.
-- [ ] **Match docked and popped-out plugin theme palettes** [P2] [size:M] - make palette-aware and simple plugin editors render consistently in `rack_ui.rs` and their pop-out windows; avoid ignoring the palette or applying a second retint.
+- [x] **Match docked and popped-out plugin theme palettes** [P2] [size:M] - make palette-aware and simple plugin editors render consistently in `rack_ui.rs` and their pop-out windows; avoid ignoring the palette or applying a second retint.
   Done when: representative simple and palette-aware editor tests render the same expected theme colours docked and popped out.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §2; `crates/os-app/src/rack_ui.rs`, `crates/os-plugkit/src/simple.rs::Editor::paint`.
+  2026-11-30: dock painting takes the active palette explicitly and retints only fixed-Lemon painters (simple/legacy editors); palette-aware editors keep their painted pixels. Pop-out win32 paths for those editors use `os_plugkit::win::blit_raw` instead of the extra `blit` retint. Test `simple_and_palette_aware_editors_match_their_popout_pixels` compares both paths pixel-for-pixel; rack_ui tests 15/15 pass.
 - [ ] **Use a useful drag range for the launcher volume fader** [P2] [size:S] - the short launcher fader reuses the mixer fader's drag sensitivity; tune the launcher interaction locally without changing the main mixer control.
   Done when: a regression test proves a drag over the visible launcher fader reaches a useful portion of its full range while the mixer fader retains its existing sensitivity.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/views/launcher.rs` volume hit region.
