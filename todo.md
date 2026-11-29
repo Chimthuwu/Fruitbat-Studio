@@ -58,9 +58,10 @@ already in the tree — no tasks for those.
   Done when: a regression test proves a drag over the visible launcher fader reaches a useful portion of its full range while the mixer fader retains its existing sensitivity.
   Source: `docs/AUDIT-2026-11-22-fruitbat-deep.md` §§1.1, 6; `crates/os-app/src/views/launcher.rs` volume hit region.
   2026-11-30: `Drag::Fader` carries an optional per-pixel rate. A press on a launcher header fader (Playlist hit while the launcher is open) sets it to 1 / visible hit height, so a drag over the fader sweeps its range; every other fader press leaves the rate as `None` and keeps the mixer's 440 px-per-unit, window-scaled behaviour. `launcher_fader_drag_covers_the_range_and_leaves_the_mixer_alone` passes; full os-app suite 1291 passed / 0 failed / 62 ignored.
-- [ ] **Build FreqBat in the workspace without its obsolete editor** [P2] [size:M] - include `plugins/freqbat` in the workspace, remove its editor code that references unavailable UI APIs, and retain its DSP and tests so it can be built and tested independently.
+- [x] **Build FreqBat in the workspace without its obsolete editor** [P2] [size:M] - include `plugins/freqbat` in the workspace, remove its editor code that references unavailable UI APIs, and retain its DSP and tests so it can be built and tested independently.
   Done when: `cargo test -p freqbat` passes and CI builds it; third-party notices remain consistent.
   Source: todo P2 item "FreqBat is not built"; recommended un-park choice at todo.md lines 136-137 (build without an editor).
+  2026-11-30: `plugins/freqbat` is a workspace member with the stale `editor.rs`/`view.rs` removed (snapshot `af9463ca`); `cargo +stable-x86_64-pc-windows-gnu test -p freqbat` → 3 passed / 0 failed, and `cargo test -p notices` → 3 passed / 0 failed after `cargo fetch --locked` populated the offline registry cache. CI's workspace commands now build it.
 - [ ] **Device wrapper strip controls in dock tiles** [P2] [size:M] - add the decided ON/PAN/VOL/PITCH/TRACK controls in a dedicated row between the tile header and editor body, wired through the device channel's existing control setters; omit RANGE in line with the project-wide range-removal plan.
   Done when: a docked tile renders and edits each strip control and a regression test confirms changes reach the device channel without affecting pop-out behavior.
   Source: todo ACTIVE Dock UI section, "Device wrapper strip in the tile top bar".
@@ -169,11 +170,12 @@ already in the tree — no tasks for those.
   Done when: a search shows no creation path, and the ticked operator-node entry below says model-only.
   Source: audit 2026-11-27.
   2026-11-27: model-only. A search of the code found no UI or command that creates Math, Polynomial, Quantize, Map or Slew.
-- [ ] **FreqBat is not built** [P2] [size:M] - `plugins/freqbat` is not a member of the root `Cargo.toml`, and a search of the manifests found no reference to it, so the workspace does not compile or test it. Add it, fix compile errors, run its tests, update notices.
+- [x] **FreqBat is not built** [P2] [size:M] - `plugins/freqbat` is not a member of the root `Cargo.toml`, and a search of the manifests found no reference to it, so the workspace does not compile or test it. Add it, fix compile errors, run its tests, update notices.
   Done when: `cargo test -p freqbat` passes and CI builds it.
   Source: audit 2026-11-27.
   2026-11-27: tried adding it to the workspace; 14 compile errors in the lib test build. Its editor uses `os_ui` types and `Editor` methods that do not exist, so it needs a new editor (owner decision: rewrite, build without an editor, or drop).
   2026-11-29: un-parked — recommended: build without an editor (drop the stale editor code, keep the DSP and its tests in the workspace, wire a new editor later). Take that path unless the owner says otherwise.
+  2026-11-30: done — see the "Build FreqBat in the workspace without its obsolete editor" item at the top of this file.
 
 ## P2 - older findings and housekeeping
 
