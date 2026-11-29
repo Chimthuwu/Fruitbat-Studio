@@ -578,6 +578,13 @@ pub enum RackAct {
     Replace,
 }
 
+/// Keeps the rack's height and collapsed state in the program's settings file (never the project): called when the
+/// geometry settles, not on every pixel of a splitter drag.
+pub fn store_geometry(app: &App) {
+    crate::settings_file::write("device_rack_h", &app.state.device_rack_h.round().to_string());
+    crate::settings_file::write("device_rack_collapsed", if app.state.device_rack_collapsed { "1" } else { "0" });
+}
+
 /// The splitter pressed: a double click (within the browser's double-click window) gives back the default height,
 /// else the drag starts.
 pub fn splitter_press(app: &mut App) {
@@ -591,6 +598,7 @@ pub fn splitter_press(app: &mut App) {
         s.device_rack_h = DEFAULT_H;
         s.device_rack_collapsed = false;
         app.invalidate();
+        store_geometry(app);
         return;
     }
     app.drag = Some(Drag::DeviceRackSplit {
@@ -669,6 +677,7 @@ pub fn run(app: &mut App, act: RackAct) {    match act {
         RackAct::ToggleCollapsed => {
             app.state.device_rack_collapsed = !app.state.device_rack_collapsed;
             app.invalidate();
+            store_geometry(app);
         }
         RackAct::ToggleVisibility => {
             // Ctrl+M's cycle: above the rack -> below it -> hidden -> above it. A hidden strip hands its height back
@@ -1625,6 +1634,30 @@ mod tests {
         let mut app = App::new(None);
         app.state.project = crate::app::test_project();
         app
+    }
+
+    /// Rack height and collapsed state live in the program settings, not the project: a new session restores them,
+    /// and Ctrl+R writes the change straight away.
+    #[test]
+    fn rack_geometry_round_trips_through_prefs() {
+        let mut app = app();
+        app.state.device_rack_h = 330.0;
+        app.state.device_rack_collapsed = true;
+        store_geometry(&app);
+
+        let mut fresh = App::new(None);
+        assert_eq!(fresh.state.device_rack_h, 330.0, "the height came back from settings.txt");
+        assert!(fresh.state.device_rack_collapsed, "the minimized state came back too");
+        run(&mut fresh, RackAct::ToggleCollapsed);
+        let again = App::new(None);
+        assert!(!again.state.device_rack_collapsed, "Ctrl+R's change was saved at once");
+
+        // A height too tall for a short screen is clamped on load, never covering the workspace.
+        app.state.device_rack_h = 900.0;
+        app.state.device_rack_collapsed = false;
+        store_geometry(&app);
+        let small = App::new(None);
+        assert!(small.state.device_rack_h <= crate::device_rack::max_h(&small.state));
     }
 
     /// A MIDI track's chain: the instrument (its channel) first, then the strip's effect slots in slot order.

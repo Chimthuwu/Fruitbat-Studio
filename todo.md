@@ -98,9 +98,10 @@ already in the tree — no tasks for those.
   Done when: the docked view paints without the fader bank and the popped-out editor still has it.
   Source: todo ACTIVE Dock UI section, "Parametric EQ dock UI slim-down".
   2026-11-30: dock painter now always passes `faders: false` (checkpoint `2ab450b`); the tile header's FADERS button and `RackAct::EditorFaders` were removed, while the plugin's own popped-out window keeps its full editor. `the_docked_eq_never_paints_its_fader_bank` checks identical hits/pixels with either cached flag and band tokens still live; `the_eq_dock_has_no_fader_bank_button` checks the tile. Full os-app suite 1300 passed / 0 failed / 62 ignored.
-- [ ] **Rack geometry in prefs/session** [P3] [size:S] - persist the device rack's height and collapsed state in prefs/session (no new `.lemon` data, per this file's Device Rack polish list).
+- [x] **Rack geometry in prefs/session** [P3] [size:S] - persist the device rack's height and collapsed state in prefs/session (no new `.lemon` data, per this file's Device Rack polish list).
   Done when: a prefs round-trip test restores both after a restart.
   Source: todo Device Rack — Remaining Polish.
+  2026-11-30: two `settings.txt` keys `device_rack_h` / `device_rack_collapsed` (decision checkpoint `c61b425`), loaded in `App::new` with a clamp to the screen's rack max; written on Ctrl+R, splitter double-click and splitter drag release (not per mouse move). `rack_geometry_round_trips_through_prefs` passes.
 - [x] **Document the Windows GNU build environment** [P3] [size:S] - HANDOFF.md §7's env (RUSTUP_HOME, CARGO_TARGET_DIR, mingw64 PATH, LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS, RUSTFLAGS, the `+stable-x86_64-pc-windows-gnu` toolchain) is not in README.md's Quick Start, so a fresh Windows machine cannot build from the README alone.
   Done when: README (or CONTRIBUTING) lists the toolchain and exports and they match HANDOFF §7.
   Source: HANDOFF.md §7 vs README Quick Start.
@@ -847,7 +848,9 @@ For each:
 - [ ] Dedicated drag handle on each tile header
 - [ ] Focus delegation to plugin editors (global keyboard rules already in `app::act`)
 - [ ] Container-nesting seam: `DeviceKind::Container` in chain for future Instrument Rack / Drum Machine step sequencer
-- [ ] Rack geometry in prefs/session (no new `.lemon` data this milestone)
+- [x] Rack geometry in prefs/session (no new `.lemon` data this milestone)
+  (2026-11-30: `device_rack_h` and `device_rack_collapsed` in `settings.txt`, restored on start; see the checked
+  item at the top of this file.)
 
 ## Channel Rack Integration (Linear mode)
 - [ ] Step sequencer becomes inline drum-lane view on MIDI tracks whose channel is a drum kit
@@ -1257,3 +1260,4 @@ After implementing the above changes:
 - 2026-11-30 — How are a track gradient's two endpoints chosen and interpolated? Chose: Color ▸ Gradient... opens the shared picker twice (start then end) and applies inclusive linear RGB steps across the selected lanes in one undo step. Checkpoint SHA: `4bc090e`.
 - 2026-11-30 — Which device tiles get Rename and where do the names go? Chose: instrument tiles rename the channel, FX tiles rename the mixer slot, using the existing inline edit and undo paths; no new name fields for MIDI FX / containers. Checkpoint SHA: `64acf66`.
 - 2026-11-30 — Should the docked EQ keep its opt-in FADERS button? Chose: no — dock always paints without the bank, pop-out keeps it; checkpoint SHA: `2ab450b`.
+- 2026-11-30 — Where/when is rack geometry saved? Chose: `settings.txt` keys, restored on start, saved on toggle / double-click / drag release rather than every drag move; checkpoint SHA: `c61b425`.

@@ -1689,6 +1689,12 @@ impl App {
         let project = test_project();
         #[cfg(not(test))]
         let project = default_project();
+        let (saved_rack_h, saved_rack_collapsed) = crate::settings_file::read(|s| {
+            (
+                s.get("device_rack_h").and_then(|v| v.parse::<f32>().ok()),
+                s.get("device_rack_collapsed").is_some_and(|v| v.trim() == "1"),
+            )
+        });
         let mut app = App {
             plugins: crate::plugins::Plugins::default(),
             state: State {
@@ -1768,8 +1774,8 @@ impl App {
                 mod_strip_visibility: ModStripVisibility::OnTop,
                 mod_hist: std::cell::RefCell::new(crate::modulation::History::default()),
                 mod_drag_before: None,
-                device_rack_h: crate::device_rack::DEFAULT_H,
-                device_rack_collapsed: false,
+                device_rack_h: saved_rack_h.unwrap_or(crate::device_rack::DEFAULT_H),
+                device_rack_collapsed: saved_rack_collapsed,
                 device_rack_pin: None,
                 device_rack_float: Default::default(),
                 device_rack_menu: None,
@@ -1937,6 +1943,8 @@ impl App {
             saved: (Project::default(), 0.0, Vec::new()),
             backup: Default::default(),
         };
+        // The rack geometry is a program setting, not project data: clamp what a smaller screen can show.
+        app.state.device_rack_h = app.state.device_rack_h.clamp(crate::device_rack::MIN_H, crate::device_rack::max_h(&app.state));
         // The snap settings are program settings, kept in the user folder (spec: ui/global-snap.md §6).
         let snap = crate::snap::load();
         app.state.global_snap = snap.global;
@@ -7591,8 +7599,8 @@ impl App {
             Some(Drag::Bar(d)) => self.bar_drop(d),
             Some(Drag::PianoSplit { .. }) => crate::piano_split::save(self.state.piano.split),
             Some(Drag::BrowserSplit { .. }) => crate::browser::save_width(self.state.browser_w),
-            // The rack's height is session state so far (the project state lands with M8); nothing to save.
-            Some(Drag::DeviceRackSplit { .. }) => {}
+            // The rack's geometry is a program setting; save once the splitter is released, not per mouse move.
+            Some(Drag::DeviceRackSplit { .. }) => crate::device_rack::store_geometry(self),
             Some(Drag::DeviceRackParam { .. })
             | Some(Drag::DeviceRackEqBand { .. })
             | Some(Drag::DeviceRackEqMain { .. })
