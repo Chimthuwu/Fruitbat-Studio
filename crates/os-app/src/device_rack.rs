@@ -253,7 +253,12 @@ pub fn chain(s: &State, tr: &os_model::Track) -> Vec<Device> {
             v.push(Device {
                 kind: DeviceKind::Fx(m.index, k as u8),
                 key: Some(crate::plugins::fx_key(m.index, k as u8)),
-                name: crate::project_plugins::slot_title(sp),
+                name: s
+                    .mixer
+                    .slot_names
+                    .get(&(m.index, k as u8))
+                    .cloned()
+                    .unwrap_or_else(|| crate::project_plugins::slot_title(sp)),
                 on: m.slot_on[k],
                 // Slots store file ids ("Fruity Parametric EQ 2", wrapped plugins) — compare the Lemon name.
                 builtin: stored_builtin(&sp.name)
@@ -494,6 +499,8 @@ pub enum RackAct {
     OpenContainer { t: u16, k: u8 },
     /// A device header's menu: open it for `key`'s device at the mouse.
     Menu(usize),
+    /// Rename an instrument channel or an FX slot from the tile's menu: the existing inline edit box, one undo step.
+    Rename(DeviceKind),
     /// Dismiss an open device menu.
     MenuClose,
     /// A device's Pop out: its editor leaves the tile for the floating window machinery.
@@ -705,6 +712,14 @@ pub fn run(app: &mut App, act: RackAct) {    match act {
         RackAct::MenuClose => {
             app.state.device_rack_menu = None;
             app.invalidate();
+        }
+        RackAct::Rename(kind) => {
+            if matches!(kind, DeviceKind::Instrument(_) | DeviceKind::Fx(..)) {
+                let at = (app.mouse.0, app.mouse.1);
+                crate::playlist::start_edit(&mut app.state, crate::playlist::EditTarget::DeviceName(kind), at);
+                app.state.device_rack_menu = None;
+                app.invalidate();
+            }
         }
         RackAct::PopOut(key) => pop_out(app, key),
         RackAct::ToggleEditors => toggle_editors(app),
@@ -2101,6 +2116,79 @@ mod tests {
         let knobs = app.hits.iter().filter(|h| matches!(h.action, Action::DeviceRack(RackAct::ChannelKnob { .. }))).count();
         let tracks = app.hits.iter().filter(|h| matches!(h.action, Action::DeviceRack(RackAct::TrackBox { .. }))).count();
         assert_eq!((knobs, tracks), (3, 1), "only the instrument tile has a channel strip");
+    }
+
+    /// The tile menu's Rename opens the inline edit on the device's name and writes it back to the channel / FX slot
+    /// in one undo step; re-opening the rack reads the new name from that store.
+    #[test]
+    fn a_tile_rename_writes_back_and_survives_reopening_the_rack() {
+        let Ok(mut c) = os_ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = full_chain_app();
+        app.paint(&mut c, None);
+        let (inst, _) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Instrument(_)))
+            .expect("the instrument tile");
+        let DeviceKind::Instrument(row) = inst.kind else { unreachable!() };
+        let original_name = app.state.project.channels[row].name.clone();
+        let key = inst.key.unwrap();
+        run(&mut app, RackAct::Menu(key));
+        app.paint(&mut c, None);
+        let rename = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::DeviceRack(RackAct::Rename(inst.kind)))
+            .map(|h| h.rect)
+            .expect("the instrument tile's Rename row");
+        app.mouse_move(rename.cx(), rename.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(
+            app.state.playlist.edit.as_ref().map(|e| e.target.clone()),
+            Some(crate::playlist::EditTarget::DeviceName(inst.kind))
+        );
+        app.state.playlist.edit.as_mut().unwrap().text = "My Synth".into();
+        crate::playlist::commit_edit(&mut app.state);
+        assert_eq!(app.state.project.channels[row].name.as_deref(), Some("My Synth"));
+        app.state.device_rack_menu = None;
+        app.paint(&mut c, None);
+        let (again, _) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Instrument(_)))
+            .expect("the instrument tile after a repaint");
+        assert_eq!(again.name, "My Synth", "the rack reads the channel's new name");
+        crate::playlist::run(&mut app, crate::playlist::Cmd::Undo);
+        assert_eq!(app.state.project.channels[row].name, original_name, "one undo step puts the name back");
+
+        // An FX tile's Rename goes to the mixer's slot-name store instead.
+        let (fx, _) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Fx(..)))
+            .expect("an effect tile");
+        let DeviceKind::Fx(t, k) = fx.kind else { unreachable!() };
+        run(&mut app, RackAct::Menu(fx.key.unwrap()));
+        app.paint(&mut c, None);
+        let rename = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::DeviceRack(RackAct::Rename(fx.kind)))
+            .map(|h| h.rect)
+            .expect("the effect tile's Rename row");
+        app.mouse_move(rename.cx(), rename.cy());
+        app.mouse_down();
+        app.mouse_up();
+        app.state.playlist.edit.as_mut().unwrap().text = "My FX".into();
+        crate::playlist::commit_edit(&mut app.state);
+        assert_eq!(crate::mixer::slot_name(&app.state, t, k).as_deref(), Some("My FX"));
+        app.state.device_rack_menu = None;
+        app.paint(&mut c, None);
+        let (again, _) = crate::views::device_rack::tiles(&app.state)
+            .into_iter()
+            .find(|(d, _)| matches!(d.kind, DeviceKind::Fx(..)))
+            .expect("the effect tile after a repaint");
+        assert_eq!(again.name, "My FX", "the rack reads the slot's new name");
     }
 
     /// The modulator editor opens directly above its slot (and may stand over the browser), not at a remembered

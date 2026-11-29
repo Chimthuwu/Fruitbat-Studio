@@ -78,9 +78,10 @@ already in the tree — no tasks for those.
   Done when: a test with five tracks and two endpoint colours gets an even interpolation applied in track order, one undo step.
   Source: todo roadmap 2026-11-23 §4.3.
   2026-11-30: Color ▸ Gradient... opens the reusable picker twice (start, then end; checkpoint `4bc090e`); Apply on the second pick runs `Cmd::TrackGradient`, which uses the Shift+click selection rule and `gradient_colors` (inclusive linear RGB steps), one snapshot. `gradient_colors_are_even_and_inclusive`, `a_gradient_paints_the_selected_range_in_track_order` and `the_gradient_menu_entry_chooses_two_endpoints_then_applies` pass; full os-app suite 1297 passed / 0 failed / 62 ignored.
-- [ ] **Device tile rename** [P2] [size:S] - the tile context menu has no Rename (this file's ACTIVE Dock UI section): add it with the arranger's audio-clip rename UX — inline edit on the device name, written back to the device/plugin state, one undo step.
+- [x] **Device tile rename** [P2] [size:S] - the tile context menu has no Rename (this file's ACTIVE Dock UI section): add it with the arranger's audio-clip rename UX — inline edit on the device name, written back to the device/plugin state, one undo step.
   Done when: a test renames a device tile and the name survives a re-open of the rack.
   Source: todo ACTIVE Dock UI section, "Device rename missing".
+  2026-11-30: instrument and FX tile menus now have Rename (decision checkpoint `64acf66`), opening the app's inline `TextEdit` via `EditTarget::DeviceName`; commit writes the channel name (`Region::Channel`) or the mixer slot name (`Region::Project`) in one undo step. `chain` now reads FX names from `mixer.slot_names`, so a renamed slot survives a rack repaint/reopen. `a_tile_rename_writes_back_and_survives_reopening_the_rack` passes; full os-app suite 1298 passed / 0 failed / 62 ignored.
 - [ ] **Rack drag-to-reorder** [P2] [size:M] - `RackAct::Reorder` and its test exist but no drag in `crates/os-app/src/views/device_rack.rs` emits it (2026-11-27 note in this file). Wire a tile-header drag (or a dedicated handle) to emit `Reorder`.
   Done when: dragging a tile past a neighbour reorders the chain and the existing Reorder test still passes.
   Source: todo Device Rack — Remaining Polish, 2026-11-27 note.
@@ -580,8 +581,9 @@ exact file:line refs (rack_ui.rs size/fit logic, kit/eq.rs, kit/lemon.rs, kit/in
       `open_editor` lookup + `channel_control` setters, with a `Drag::WrapKnob`-style drag. Built 2026-11-30 as a
       30 px strip below the tile header (ON/PAN/VOL/PITCH/TRACK, no RANGE), reusing `RackStrip`/`RackMixer` drags
       rather than a new drag type; see the checked item at the top of this file.
-- [ ] **Device rename missing.** The tile context menu has no Rename — add it (same UX as the arranger's
-      audio-clip rename: inline edit on the device name, written back to the device/plugin state).
+- [x] **Device rename missing.** The tile context menu has no Rename — add it (same UX as the arranger's
+      audio-clip rename: inline edit on the device name, written back to the device/plugin state). Built 2026-11-30
+      for instrument and FX tiles; see the checked item at the top of this file.
 - [ ] **Lemon Delay still shows generic UI in the dock** — likely its editor fails the fit check (too big for the
       tile) and falls back to the generic panel. Fix the fit logic / provide a compact variant so it renders its
       real UI docked.
@@ -1249,3 +1251,4 @@ After implementing the above changes:
 - 2026-11-30 — Where do the docked wrapper-strip controls live, and which tiles get them? Chose: dedicated row under the header on instrument tiles only (the only devices with a channel); move PAN/VOL/PITCH there, add ON and TRACK, omit RANGE; reuse the existing undo-aware rack setter paths. Checkpoint SHA: `19ff383`.
 - 2026-11-30 — How should the reusable HSV picker be built and wired to colour menus? Chose: a new `color_picker` module with preview-then-Apply and the track header's Color ▸ Custom... as its first consumer; leave the theme picker alone for now. Checkpoint SHA: `1ba6d91`.
 - 2026-11-30 — How are a track gradient's two endpoints chosen and interpolated? Chose: Color ▸ Gradient... opens the shared picker twice (start then end) and applies inclusive linear RGB steps across the selected lanes in one undo step. Checkpoint SHA: `4bc090e`.
+- 2026-11-30 — Which device tiles get Rename and where do the names go? Chose: instrument tiles rename the channel, FX tiles rename the mixer slot, using the existing inline edit and undo paths; no new name fields for MIDI FX / containers. Checkpoint SHA: `64acf66`.

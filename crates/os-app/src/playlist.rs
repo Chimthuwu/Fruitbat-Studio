@@ -597,6 +597,8 @@ pub enum EditTarget {
     /// The name of member `.2` (its id) of the container at place (`.0`, `.1`): a track and slot, or a rack row and
     /// `container::CHANNEL` (Lemon Studio's design, `crate::container::rename`).
     MemberName(u16, u8, u32),
+    /// A docked device tile's name: the channel of an instrument tile or the mixer slot of an FX tile.
+    DeviceName(crate::device_rack::DeviceKind),
     /// The mixer track menu's Insert multiple...: how many tracks to insert in front of this one.
     MixerInsert(u16),
     /// The mixer track menu's Create group...: the track's name, then the group's separators (`mixer::create_group`).
@@ -4821,6 +4823,11 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
         EditTarget::MixerName(n) => crate::mixer::name(s, n),
         EditTarget::SlotName(t, k) => crate::mixer::slot_name(s, t, k).unwrap_or_default(),
         EditTarget::MemberName(t, k, id) => crate::container::member(s, t, k, id).map(|m| m.shown().to_string()).unwrap_or_default(),
+        EditTarget::DeviceName(kind) => match kind {
+            crate::device_rack::DeviceKind::Instrument(row) => s.project.channels.get(row).and_then(|c| c.name.clone()).unwrap_or_default(),
+            crate::device_rack::DeviceKind::Fx(t, k) => crate::mixer::slot_name(s, t, k).unwrap_or_default(),
+            _ => String::new(),
+        },
         EditTarget::MixerInsert(_) => "2".into(),
         EditTarget::MixerGroup(_) => String::new(),
         EditTarget::Chords => crate::chord_tool::last(),
@@ -4893,6 +4900,21 @@ pub fn commit_edit(s: &mut State) {
             }
         }),
         EditTarget::MemberName(t, k, id) => crate::container::rename(s, t, k, id, &text),
+        EditTarget::DeviceName(kind) => match kind {
+            crate::device_rack::DeviceKind::Instrument(row) => crate::control::edit(s, "Device name", crate::control::command::Region::Channel(row), |s| {
+                if let Some(ch) = s.project.channels.get_mut(row) {
+                    ch.name = (!text.is_empty()).then_some(text);
+                }
+            }),
+            crate::device_rack::DeviceKind::Fx(t, k) => crate::control::edit(s, "Device name", crate::control::command::Region::Project, |s| {
+                if text.is_empty() {
+                    s.mixer.slot_names.remove(&(t, k));
+                } else {
+                    s.mixer.slot_names.insert((t, k), text);
+                }
+            }),
+            _ => {}
+        },
         EditTarget::ModulatorName(id) => crate::control::edit(s, "Modulator name", crate::control::command::Region::Project, |s| {
             if let Some(m) = s.modulation.get_mut(id) {
                 m.name = text;

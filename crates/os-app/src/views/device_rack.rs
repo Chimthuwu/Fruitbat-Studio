@@ -1662,7 +1662,8 @@ pub fn paint_menu(ui: &mut Ui, s: &State) {
     };
     let t = ui.t;
     let kind = d.kind;
-    let n = 2 + usize::from(matches!(kind, DeviceKind::Instrument(_)));
+    let renamable = matches!(kind, DeviceKind::Instrument(_) | DeviceKind::Fx(..));
+    let n = 2 + usize::from(matches!(kind, DeviceKind::Instrument(_))) + usize::from(renamable);
     let m = Rect::new(tile.right() - 80.0, tile.y + TILE_HEAD, 80.0, n as f32 * 22.0 + 4.0);
     ui.c.fill_rrect(m, 3.0, t.s(0x26292c));
     ui.c.stroke_rrect(m, 3.0, 1.0, t.splitter_dark);
@@ -1688,6 +1689,10 @@ pub fn paint_menu(ui: &mut Ui, s: &State) {
         item(ui, y, "Pop out", Action::DeviceRack(RackAct::PopOut(key)));
     }
     y += 22.0;
+    if renamable {
+        item(ui, y, "Rename", Action::DeviceRack(RackAct::Rename(kind)));
+        y += 22.0;
+    }
     if matches!(kind, DeviceKind::Instrument(_)) {
         item(ui, y, "Replace", Action::DeviceRack(RackAct::Replace));
         y += 22.0;
