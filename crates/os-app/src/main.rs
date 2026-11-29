@@ -27,6 +27,7 @@ mod audio_bench;
 mod open_bench;
 mod browser;
 mod browser_index;
+mod changelog;
 mod color_picker;
 mod burn_midi;
 mod cable;

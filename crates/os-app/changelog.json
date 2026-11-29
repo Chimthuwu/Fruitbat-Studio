@@ -1,0 +1,20 @@
+[
+  {
+    "version": "0.0.1",
+    "date": "2026-11-30",
+    "highlights": [
+      "Device tiles carry the channel's ON / PAN / VOL / PITCH / TRACK strip, and rename from their menu.",
+      "Arbitrary colours come from one HSV picker: Color ▸ Custom... and Color ▸ Gradient... for selected tracks.",
+      "The docked EQ shows its graph, FREQ row and band handles without the fader bank; pop-out keeps the bank.",
+      "Rack height and collapsed state are remembered between sessions."
+    ]
+  },
+  {
+    "version": "0.0.1",
+    "date": "2026-11-29",
+    "highlights": [
+      "Playlist links stay in step across arrangements, and orphan automation stays unassigned after mixer reorders.",
+      "The launcher header follows mixer solo state; its short fader now sweeps its full range."
+    ]
+  }
+]

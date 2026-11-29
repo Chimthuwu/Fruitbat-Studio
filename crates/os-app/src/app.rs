@@ -155,6 +155,8 @@ pub enum Action {
     Settings(views::settings::SAct),
     /// The reusable colour picker panel (`color_picker`), opened from a colour menu.
     ColorPicker(crate::color_picker::Act),
+    /// HELP ▸ Changelog...'s bundled notes panel.
+    Changelog(crate::changelog::Act),
     /// A control that is drawn but not functional yet (`Ui::off`): hovering and clicking only say so.
     Placeholder(&'static str),
     /// Typing keyboard to piano switch (toolbar, OPTIONS menu).
@@ -1195,6 +1197,8 @@ pub struct State {
     pub settings: views::settings::SettingsUi,
     /// An open colour-menu picker (`color_picker`): preview until Apply, then the caller writes the colour.
     pub color_picker: Option<crate::color_picker::Picker>,
+    /// HELP ▸ Changelog...: the bundled, offline release notes panel.
+    pub changelog_open: bool,
     /// The `.flstheme` that colours the Classic design, as its file holds it; `None`: none (the stock Dark look, or a
     /// Lemon Studio `theme.txt`). Theme ▸ Options rewrite it (spec: ui/settings-choices.md "Light mode and clip note
     /// colours").
@@ -1731,6 +1735,7 @@ impl App {
                 lane_menu: false,
                 settings: views::settings::SettingsUi { native: os_native::settings_shown(), ..Default::default() },
                 color_picker: None,
+                changelog_open: false,
                 fl_text: saved_fl_text(),
                 theme_base: saved_fl_text(),
                 playlist_scroll: (0.0, 0.0),
@@ -8613,6 +8618,10 @@ impl App {
             } else {
                 CloseAll::All
             }),
+            Key::Named(NamedKey::Escape) if self.state.changelog_open => {
+                self.state.changelog_open = false;
+                self.invalidate();
+            }
             Key::Named(NamedKey::Escape) if self.state.color_picker.is_some() => {
                 self.state.color_picker = None;
                 self.invalidate();
@@ -9373,6 +9382,11 @@ impl App {
         if let Action::ColorPicker(ca) = a {
             return self.color_picker_act(ca);
         }
+        if let Action::Changelog(_) = a {
+            self.state.changelog_open = false;
+            self.invalidate();
+            return;
+        }
         if let Action::Scrollbar(t) = a {
             return self.scrollbar_press(t, false);
         }
@@ -9463,7 +9477,8 @@ impl App {
             | Action::ScrollStep(..)
             | Action::PianoCmd(_)
             | Action::Modulator(_)
-            | Action::ColorPicker(_) => {}
+            | Action::ColorPicker(_)
+            | Action::Changelog(_) => {}
             Action::PianoTool(t) => {
                 s.piano.tool = t;
                 s.piano.overlay = None;
@@ -10382,6 +10397,10 @@ impl App {
             MenuCmd::SaveMidiClip => self.save_midi_clipboard(),
             MenuCmd::SaveAudioClip => self.save_audio_clipboard(),
             MenuCmd::Diagnostics => self.save_diagnostics(),
+            MenuCmd::Changelog => {
+                self.state.changelog_open = true;
+                self.invalidate();
+            }
             MenuCmd::NewPattern => {
                 let at = crate::patterns::box_at_mouse(self.mouse);
                 if let Some(m) = crate::patterns::run(&mut self.state, crate::patterns::Cmd::FindFirst, at) {

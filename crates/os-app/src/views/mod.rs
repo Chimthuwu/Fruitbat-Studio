@@ -327,6 +327,7 @@ pub fn paint(ui: &mut Ui, s: &State, plugins: &Plugins, f: &FrameInfo) -> usize 
     }
     // The reusable colour picker goes over the menus that opened it; its Apply/Cancel are real hits.
     crate::color_picker::paint(ui, s);
+    crate::changelog::paint(ui, s);
     overlays
 }
 

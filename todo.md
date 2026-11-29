@@ -110,9 +110,10 @@ already in the tree — no tasks for those.
   Done when: tests select channels, apply one colour, then a gradient, in channel order, one undo step each.
   Source: todo roadmap 2026-11-23 §5.1-5.3.
   2026-11-30: verified in the tree — `targets` makes `MCmd::Color` cover the selected channels and `MCmd::GradientColor` interpolates the first/last selected channels' colours in order, one history step each. `gradient_color_over_the_selected_tracks` existed; added `one_colour_covers_the_selected_channels_in_one_step`. Both pass.
-- [ ] **In-app changelog panel (zero network)** [P3] [size:M] - this file's Import queue "Community" item 1: compile-time bundled JSON changelog + a simple panel. No HTTP, no credentials.
+- [x] **In-app changelog panel (zero network)** [P3] [size:M] - this file's Import queue "Community" item 1: compile-time bundled JSON changelog + a simple panel. No HTTP, no credentials.
   Done when: the panel lists the bundled entries and a test parses the bundled JSON.
   Source: todo Import queue, "Community feature voting" item 1.
+  2026-11-30: `crates/os-app/changelog.json` is compiled in with `include_str!` (decision checkpoint `c96583d`); `crates/os-app/src/changelog.rs` parses it with serde and paints an overlay panel, opened from HELP ▸ Changelog... (no network). Esc / Close dismiss. Tests `the_bundled_changelog_parses_and_has_notes` and `the_help_menu_opens_and_closes_the_panel` pass; full os-app suite 1304 passed / 0 failed / 62 ignored.
 - [ ] **.als reader spike** [P3] [size:M] - Interop queue: Ableton Live sets are gzip+XML. Build a minimal format-level reader against a hand-made gzip XML fixture (tempo, track names, clip names), citing abletoolz/dawtool as format references only (clean-room).
   Done when: a test reads a fixture's tempo and track names into a struct, and a short doc records the format notes.
   Source: todo Interop research queue, "Read .als".
@@ -1262,3 +1263,4 @@ After implementing the above changes:
 - 2026-11-30 — Which device tiles get Rename and where do the names go? Chose: instrument tiles rename the channel, FX tiles rename the mixer slot, using the existing inline edit and undo paths; no new name fields for MIDI FX / containers. Checkpoint SHA: `64acf66`.
 - 2026-11-30 — Should the docked EQ keep its opt-in FADERS button? Chose: no — dock always paints without the bank, pop-out keeps it; checkpoint SHA: `2ab450b`.
 - 2026-11-30 — Where/when is rack geometry saved? Chose: `settings.txt` keys, restored on start, saved on toggle / double-click / drag release rather than every drag move; checkpoint SHA: `c61b425`.
+- 2026-11-30 — How is the offline changelog surfaced? Chose: bundled JSON + HELP ▸ Changelog... overlay panel, no new Win variant; checkpoint SHA: `c96583d`.
