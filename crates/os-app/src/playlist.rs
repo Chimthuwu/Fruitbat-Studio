@@ -349,6 +349,10 @@ pub enum Cmd {
     TrackColor(u16, Option<Rgb>),
     /// Open the reusable HSV picker for track `t` (the Color ▸ Custom... entry).
     TrackColorCustom(u16),
+    /// Open the picker for a multi-track gradient's first endpoint (the Color ▸ Gradient... entry).
+    TrackGradientStart(u16),
+    /// Interpolate `start` → `end` across track `t`'s selected lane range, in one undo step.
+    TrackGradient(u16, Rgb, Rgb),
     /// Name and colour the lane after its first clip (the track menu's N: Auto name and color).
     TrackAutoName(u16),
     TrackMuteClips(u16, bool),
@@ -3487,6 +3491,7 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
     .collect();
     colors.push(PItem::sep());
     colors.push(PItem::new("Custom...", Cmd::TrackColorCustom(t)));
+    colors.push(PItem::new("Gradient...", Cmd::TrackGradientStart(t)));
     let mut items = vec![
         PItem::head("Track"),
         PItem::new("Rename...", Cmd::TrackRename(t)),
@@ -5230,6 +5235,14 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.open_color_picker(crate::color_picker::Target::Track(t), before, format!("Track {} colour", t + 1));
             return None;
         }
+        Cmd::TrackGradientStart(t) => {
+            let before = match track_color(&app.state, t) {
+                Some(rgb) => os_ui::Color::rgb((u32::from(rgb.r) << 16) | (u32::from(rgb.g) << 8) | u32::from(rgb.b)),
+                None => os_ui::Color::rgb(0x8a8f96),
+            };
+            app.open_color_picker(crate::color_picker::Target::GradientStart(t), before, "Gradient start colour");
+            return None;
+        }
         _ => {}
     }
     let s = &mut app.state;
@@ -5772,6 +5785,25 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             s.piano.dirty = true;
             None
         }
+        Cmd::TrackGradient(t, start, end) => {
+            let rows: Vec<u16> = if track_selected(s, t) && track_info(s, t).is_some() {
+                (0..TRACKS).filter(|&r| track_info(s, r).is_some() && track_selected(s, r)).collect()
+            } else {
+                vec![t]
+            };
+            let colors = gradient_colors(start, end, rows.len());
+            snapshot(s);
+            for (&row, &color) in rows.iter().zip(&colors) {
+                if let Some(tr) = arr_mut(s).tracks.get_mut(usize::from(row)) {
+                    tr.color = Some(color);
+                    if tr.name.is_none() {
+                        tr.name = Some(format!("Track {}", row + 1));
+                    }
+                }
+            }
+            s.piano.dirty = true;
+            None
+        }
         Cmd::TrackMuteClips(t, on) => {
             snapshot(s);
             for c in arr_mut(s).clips.iter_mut().filter(|c| c.track == t) {
@@ -5871,6 +5903,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Messages(_) => None,
         Cmd::DataFolder(_) => None,
         Cmd::TrackColorCustom(_) => None,
+        Cmd::TrackGradientStart(_) => None,
     };
     app.invalidate();
     msg
@@ -5892,6 +5925,24 @@ pub(crate) fn hsl_rgb(h: f32, s: f32, l: f32) -> Rgb {
     let m = l - c / 2.0;
     let k = |v: f32| ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8;
     Rgb::new(k(r), k(g), k(b))
+}
+
+/// `n` colours interpolated from `start` to `end` in order, including both endpoints. Channel-wise linear RGB,
+/// rounded once: even steps for a test fixture of five tracks and two endpoints. `n = 0` gives none, `n = 1` the start.
+pub(crate) fn gradient_colors(start: Rgb, end: Rgb, n: usize) -> Vec<Rgb> {
+    if n <= 1 {
+        return if n == 1 { vec![start] } else { Vec::new() };
+    }
+    (0..n)
+        .map(|i| {
+            if i + 1 == n {
+                return end;
+            }
+            let a = i as f32 / (n - 1).max(1) as f32;
+            let mix = |x: u8, y: u8| ((f32::from(x) + (f32::from(y) - f32::from(x)) * a).round() as u8).clamp(0, 255);
+            Rgb::new(mix(start.r, end.r), mix(start.g, end.g), mix(start.b, end.b))
+        })
+        .collect()
 }
 
 /// Ctrl+Alt+C: render the selection (or the time selection) to a WAV file and put it on a new track as an audio
@@ -6718,6 +6769,45 @@ mod tests {
         pick_color(&mut app, 6);
         assert_eq!(track_color(&app.state, 6), Some(blue), "a lane outside the range still takes it alone");
         assert_eq!(track_color(&app.state, 5), None);
+    }
+
+    /// The gradient helper lays even, inclusive steps across five lanes in track order.
+    #[test]
+    fn gradient_colors_are_even_and_inclusive() {
+        let start = Rgb::new(0, 0, 0);
+        let end = Rgb::new(100, 200, 40);
+        let got = gradient_colors(start, end, 5);
+        assert_eq!(got.len(), 5);
+        assert_eq!(got[0], start);
+        assert_eq!(got[4], end);
+        assert_eq!(got[1], Rgb::new(25, 50, 10));
+        assert_eq!(got[2], Rgb::new(50, 100, 20));
+        assert_eq!(got[3], Rgb::new(75, 150, 30));
+        assert_eq!(gradient_colors(start, end, 0), Vec::new());
+        assert_eq!(gradient_colors(start, end, 1), vec![start]);
+    }
+
+    /// A gradient over a Shift+click range paints every lane in order, in one undo step; lanes outside stay default.
+    #[test]
+    fn a_gradient_paints_the_selected_range_in_track_order() {
+        let mut app = app();
+        arr_mut(&mut app.state);
+        press_header(&mut app, 1, false, (0.0, 0.0));
+        app.shift = true;
+        press_header(&mut app, 5, false, (0.0, 0.0));
+        app.shift = false;
+        let (start, end) = (Rgb::new(0x20, 0x40, 0x60), Rgb::new(0xe0, 0xc0, 0x80));
+        let want = gradient_colors(start, end, 5);
+        run(&mut app, Cmd::TrackGradient(5, start, end));
+        for (i, row) in (1..=5).enumerate() {
+            assert_eq!(track_color(&app.state, row), Some(want[i]), "lane {row} took step {i}");
+        }
+        assert_eq!(track_color(&app.state, 0), None, "the unselected lane stayed default");
+        assert_eq!(track_color(&app.state, 6), None);
+        run(&mut app, Cmd::Undo);
+        for row in 1..=5 {
+            assert_eq!(track_color(&app.state, row), None, "one undo step put lane {row} back");
+        }
     }
 
     /// A header click selects one track; with Shift held it selects every lane from the last clicked track to the one

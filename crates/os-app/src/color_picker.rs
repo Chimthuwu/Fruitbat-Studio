@@ -31,6 +31,10 @@ pub const W: f32 = 248.0;
 pub enum Target {
     /// A playlist arrangement lane (the header's Color ▸ Custom... entry).
     Track(u16),
+    /// First endpoint of a multi-track gradient: Apply reopens the picker for the end colour.
+    GradientStart(u16),
+    /// Second endpoint, carrying the first one chosen a moment ago.
+    GradientEnd(u16, os_model::Rgb),
 }
 
 /// The open picker. `hsv` is kept as hue / saturation / value so the hue survives a black or grey preview.
@@ -165,6 +169,10 @@ pub fn paint(ui: &mut crate::app::Ui, s: &crate::app::State) {
 impl crate::app::App {
     pub(crate) fn open_color_picker(&mut self, target: Target, before: Color, title: impl Into<String>) {
         let at = (self.mouse.0, self.mouse.1, 6.0);
+        self.open_color_picker_at(target, before, at, title);
+    }
+
+    pub(crate) fn open_color_picker_at(&mut self, target: Target, before: Color, at: (f32, f32, f32), title: impl Into<String>) {
         self.state.color_picker = Some(Picker::new(target, before, at, title));
         self.invalidate();
     }
@@ -187,15 +195,27 @@ impl crate::app::App {
                 self.invalidate();
             }
             Act::Apply => {
-                let Some(p) = self.state.color_picker.clone() else { return };
+                // Take it first: the gradient's first step opens the end picker in the same act.
+                let Some(p) = self.state.color_picker.take() else { return };
                 match p.target {
                     Target::Track(t) => {
                         if let Some(m) = crate::playlist::run(self, crate::playlist::Cmd::TrackColor(t, Some(p.rgb()))) {
                             self.state.message = Some(m);
                         }
                     }
+                    Target::GradientStart(t) => {
+                        // Keep the panel where it was and use the picked start as the end picker's preview: the two
+                        // steps read as one action, and Cancel at either step writes nothing.
+                        let start = p.rgb();
+                        let before = Color::rgb((u32::from(start.r) << 16) | (u32::from(start.g) << 8) | u32::from(start.b));
+                        self.open_color_picker_at(Target::GradientEnd(t, start), before, p.at, "Gradient end colour");
+                    }
+                    Target::GradientEnd(t, start) => {
+                        if let Some(m) = crate::playlist::run(self, crate::playlist::Cmd::TrackGradient(t, start, p.rgb())) {
+                            self.state.message = Some(m);
+                        }
+                    }
                 }
-                self.state.color_picker = None;
                 self.invalidate();
             }
             Act::Cancel => {
@@ -279,5 +299,60 @@ mod tests {
         crate::playlist::run(&mut app, crate::playlist::Cmd::TrackColorCustom(0));
         app.act(crate::app::Action::ColorPicker(Act::Cancel));
         assert!(app.state.color_picker.is_none() && crate::playlist::track_color(&app.state, 0) == before, "Cancel previews nothing");
+    }
+
+    /// The Color ▸ Gradient... entry drives both picker steps and applies the result to the selected lanes.
+    #[test]
+    fn the_gradient_menu_entry_chooses_two_endpoints_then_applies() {
+        let Ok(mut canvas) = os_ui::Canvas::new(1280, 800, 1.0) else { return };
+        let mut app = crate::app::App::new(None);
+        app.state.project = crate::app::test_project();
+        app.state.screen = (1280.0, 800.0);
+        crate::playlist::arr_mut(&mut app.state);
+        crate::playlist::select_track(&mut app.state, 1, false);
+        for row in 2..=5 {
+            crate::playlist::select_track(&mut app.state, row, true);
+        }
+        let menu = crate::playlist::track_menu(&app.state, 5, 100.0, 100.0);
+        assert!(menu.items.iter().find(|i| i.label == "Color").is_some_and(|c| c.children.iter().any(|i| i.label == "Gradient...")));
+        app.mouse_move(300.0, 160.0);
+        crate::playlist::run(&mut app, crate::playlist::Cmd::TrackGradientStart(5));
+
+        let mut pick = |app: &mut crate::app::App, hue_fraction: f32| {
+            app.paint(&mut canvas, None);
+            let hue = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| matches!(h.action, crate::app::Action::ColorPicker(Act::Hue(_))))
+                .map(|h| h.rect)
+                .expect("the hue strip");
+            app.mouse_move(hue.cx(), hue.y + hue.h * hue_fraction);
+            app.mouse_down();
+            app.mouse_up();
+            let apply = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.action == crate::app::Action::ColorPicker(Act::Apply))
+                .map(|h| h.rect)
+                .expect("the Apply button");
+            app.mouse_move(apply.cx(), apply.cy());
+            app.mouse_down();
+            app.mouse_up();
+        };
+        pick(&mut app, 0.1);
+        let start = match app.state.color_picker.as_ref().map(|p| p.target.clone()).expect("the end picker opens") {
+            Target::GradientEnd(5, start) => start,
+            other => panic!("expected the gradient's end step, got {other:?}"),
+        };
+        assert_eq!(crate::playlist::track_color(&app.state, 1), None, "no write after the first endpoint");
+        pick(&mut app, 0.6);
+        assert!(app.state.color_picker.is_none());
+        let end = app.state.project.arrangement().and_then(|a| a.tracks.get(5)).and_then(|t| t.color).expect("the end colour was applied");
+        let want = crate::playlist::gradient_colors(start, end, 5);
+        for (i, row) in (1..=5).enumerate() {
+            assert_eq!(crate::playlist::track_color(&app.state, row), Some(want[i]), "lane {row} took step {i}");
+        }
     }
 }
