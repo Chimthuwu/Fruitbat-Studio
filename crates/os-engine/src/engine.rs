@@ -1200,6 +1200,7 @@ impl Engine {
             ramp_left: 0,
             serial,
             live: Some(key),
+            pool_voice: None,
             release: None,
             age: 0,
             off: None,
@@ -2399,7 +2400,12 @@ impl Engine {
                 continue;
             }
             let due = (song_end && v.cut.is_none()) || v.release_at.is_some_and(|r| r <= tick);
-            // A note's end only matters with the volume envelope on: otherwise the sampler plays on (measured).
+            if due && let Some(voice) = v.pool_voice.take() {
+                if let Some(ctx) = self.mods.voice_pool.channel_mut(v.channel).and_then(|pool| pool.get_mut(voice)) {
+                    ctx.note_off();
+                }
+            }
+            // A note's end only matters to the sampler's volume envelope when it is enabled (measured).
             if due && self.channels[v.channel].vol_env.is_some() {
                 v.off = Some(v.age);
             }
@@ -2598,6 +2604,11 @@ impl Engine {
         let layer = t.via.and_then(|w| self.channels.get(w.layer).map(|l| (l.layer_adds(), w.gain)));
         let gain = self.channels[t.channel].start_gain_via(t.vel, t.pan, layer);
         let serial = self.channels[t.channel].serial;
+        let pool_voice = if self.channels[t.channel].own_tuning && t.cut.is_none() {
+            self.mods.voice_pool.note_on(t.channel, t.key.min(127) as u8, t.velocity)
+        } else {
+            None
+        };
         self.voices.push(Voice {
             channel: t.channel,
             pos: t.from,
@@ -2612,6 +2623,7 @@ impl Engine {
             ramp_left: 0,
             serial,
             live: None,
+            pool_voice,
             release: None,
             age: 0,
             off: None,
@@ -3553,6 +3565,44 @@ mod tests {
         assert_eq!(latest.key, 60);
         assert_eq!(latest.velocity, 110);
         assert!(latest.gate, "the newly started voice must not be released by the retrigger");
+    }
+
+    #[test]
+    fn sequenced_sampler_note_stays_in_the_voice_pool_through_release() {
+        let p = project(vec![long_note(0, 96, 0), long_note(192, 96, 0)], vec![]);
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_modulation(vec![Modulator {
+            id: 1,
+            source: os_model::modulation::ModSource::VoiceAdsr(os_model::modulation::VoiceAdsr {
+                attack: 0.01,
+                decay: 0.01,
+                sustain: 0.5,
+                release: 0.5,
+                amount: 1.0,
+                bipolar: false,
+            }),
+            enabled: true,
+            targets: vec![],
+        }]);
+
+        e.next_tick().expect("first sequenced note tick");
+        let pool = e.mods.voice_pool.channel(0).expect("channel voice pool");
+        assert_eq!(pool.len(), 1, "the scheduled sampler note enters the pool");
+        assert_eq!(pool.iter_held().count(), 1, "the note begins with its gate high");
+
+        while e.tick <= 96 {
+            e.next_tick().expect("tick through the note end");
+        }
+        for _ in 0..10 {
+            e.next_tick().expect("tick through the ADSR release");
+        }
+
+        let pool = e.mods.voice_pool.channel(0).expect("channel voice pool");
+        assert_eq!(pool.len(), 1, "the released voice remains while its ADSR release is active");
+        let (_, voice) = pool.iter().next().expect("released voice context");
+        assert!(!voice.gate, "the scheduled note-off lowers the gate");
+        assert!(voice.age > voice.released_at, "the release envelope advances after note-off");
     }
 
     /// A slow-decaying tail: follows the loudest input and lets it fall away (a reverb's tail, for the test).

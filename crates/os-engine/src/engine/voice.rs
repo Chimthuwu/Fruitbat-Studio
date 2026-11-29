@@ -29,6 +29,8 @@ pub(crate) struct Voice {
     pub(crate) serial: u32,
     /// Key of a live note (`note_on`), which `note_off` releases.
     pub(crate) live: Option<u16>,
+    /// The voice pool's id for a sequenced sampler note; `None` for live notes and audio clips.
+    pub(crate) pool_voice: Option<u32>,
     /// Release fade after a live note off: (frames left, fade length).
     pub(crate) release: Option<(u32, u32)>,
     /// Frames played so far, and the age at which the note ended (the channel envelopes' clock).
