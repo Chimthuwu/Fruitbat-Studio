@@ -63,7 +63,7 @@ Consequences and risks:
   returns nothing; neither launcher file mentions `Action::Fader`/`PlPan` in a test.
   The cached binary's `launcher::tests` filter passes (35 tests, 2026-11-16 build)
   but exercises the *old* code. This is the largest untested surface in the worktree.
-* `docs/clip-launcher.md:180` still specifies `MIN_ROW = 22`; `todo.md:194,355,361-369`
+* `docs/clip-launcher.md:180` specified `MIN_ROW = 22` (fixed 2026-11-30: it now matches the code's 44 px); `todo.md:194,355,361-369`
   and `docs/AUDIT-2026-11-14-fruitbat.md:295` still call full headers, volume/pan faders
   and per-clip buttons missing. They are now present (uncommitted).
 
@@ -213,7 +213,7 @@ Residual risks:
 |---|---|
 | "No launcher persistence" (`docs/AUDIT-2026-11-14-fruitbat.md:165,354`) | Implemented in `lemon_state.rs:75-86,997-1073`; test passes; `todo.md:181-186` says done. The audit also reports 1248 tests at line 350, so it contradicts itself. |
 | "Launcher headers / volume / pan faders missing" (`AUDIT-2026-11-14:295`, `todo.md:194,361-369`) | Present but uncommitted (`views/launcher.rs:253-346`). |
-| `MIN_ROW = 22` (`docs/clip-launcher.md:180`) | `MIN_ROW = 44` (`views/launcher.rs:31`). |
+| `MIN_ROW = 22` (old `docs/clip-launcher.md:180`; fixed 2026-11-30) | `MIN_ROW = 44` (`views/launcher.rs:31`). |
 | Test counts 1081 (`docs/build.md:82`), 1124 (`docs/clip-launcher.md:123`), 1129/1147/1248 (`todo.md:523`, roadmap:47/61/78, audit:350) | The current test binary lists **1333 tests**; static scan finds 1349 `#[test]` attributes in `crates/os-app/src` (some cfg-/target-gated). Pick one source of truth and generate it. |
 | Release binary in `Z:\lemon-target\release` (`AUDIT-2026-11-14:16,319`, `HANDOFF.md:113`, roadmap:77) | Active cache is `build-target/` (`env.sh:12`); `build-target/release/lemonstudio.exe` still carries the old binary name. |
 | "No `.cargo/config.toml`" (`HANDOFF.md:235`) | File exists (§4). |
