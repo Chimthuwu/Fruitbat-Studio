@@ -347,6 +347,8 @@ pub enum Cmd {
     TrackInsert(u16),
     TrackDelete(u16),
     TrackColor(u16, Option<Rgb>),
+    /// Open the reusable HSV picker for track `t` (the Color ▸ Custom... entry).
+    TrackColorCustom(u16),
     /// Name and colour the lane after its first clip (the track menu's N: Auto name and color).
     TrackAutoName(u16),
     TrackMuteClips(u16, bool),
@@ -3471,7 +3473,7 @@ pub fn paste_label(s: &State) -> String {
 
 pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
     let on = track_on(s, t);
-    let colors: Vec<PItem> = [
+    let mut colors: Vec<PItem> = [
         ("Default", None),
         ("Red", Some(Rgb::new(0xa0, 0x40, 0x40))),
         ("Orange", Some(Rgb::new(0xb0, 0x6c, 0x34))),
@@ -3483,6 +3485,8 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
     .into_iter()
     .map(|(n, c)| PItem::new(n, Cmd::TrackColor(t, c)))
     .collect();
+    colors.push(PItem::sep());
+    colors.push(PItem::new("Custom...", Cmd::TrackColorCustom(t)));
     let mut items = vec![
         PItem::head("Track"),
         PItem::new("Rename...", Cmd::TrackRename(t)),
@@ -5218,6 +5222,14 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return m;
         }
+        Cmd::TrackColorCustom(t) => {
+            let before = match track_color(&app.state, t) {
+                Some(rgb) => os_ui::Color::rgb((u32::from(rgb.r) << 16) | (u32::from(rgb.g) << 8) | u32::from(rgb.b)),
+                None => os_ui::Color::rgb(0x8a8f96),
+            };
+            app.open_color_picker(crate::color_picker::Target::Track(t), before, format!("Track {} colour", t + 1));
+            return None;
+        }
         _ => {}
     }
     let s = &mut app.state;
@@ -5742,13 +5754,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             // The header's Color entry is a bulk edit when the track it was opened on is part of a Shift+click
             // range: every lane in that range takes the colour in one snapshot. A right-click on a lane outside
             // the range still recolours just that lane.
-            let rows: Vec<u16> = if track_selected(s, t) {
+            let rows: Vec<u16> = if track_selected(s, t) && track_info(s, t).is_some() {
                 (0..TRACKS).filter(|&r| track_info(s, r).is_some() && track_selected(s, r)).collect()
             } else {
                 vec![t]
             };
             snapshot(s);
-            for row in rows {
+            for &row in &rows {
                 if let Some(tr) = arr_mut(s).tracks.get_mut(usize::from(row)) {
                     tr.color = c;
                     // FL writes the default name when a track is recoloured (flp playlist.md).
@@ -5858,6 +5870,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::ChopPattern(_) => None,
         Cmd::Messages(_) => None,
         Cmd::DataFolder(_) => None,
+        Cmd::TrackColorCustom(_) => None,
     };
     app.invalidate();
     msg

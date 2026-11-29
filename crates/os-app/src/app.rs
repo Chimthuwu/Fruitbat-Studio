@@ -153,6 +153,8 @@ pub enum Cursor {
 pub enum Action {
     /// Settings window (spec: ui/settings.md).
     Settings(views::settings::SAct),
+    /// The reusable colour picker panel (`color_picker`), opened from a colour menu.
+    ColorPicker(crate::color_picker::Act),
     /// A control that is drawn but not functional yet (`Ui::off`): hovering and clicking only say so.
     Placeholder(&'static str),
     /// Typing keyboard to piano switch (toolbar, OPTIONS menu).
@@ -1077,6 +1079,9 @@ pub enum Drag {
     /// The colour picker's saturation / brightness square and hue strip (their rects).
     PickSv(Rect),
     PickHue(Rect),
+    /// The reusable colour picker's square / strip (their rects): previews only, no project write until Apply.
+    ColorSv(Rect),
+    ColorHue(Rect),
 }
 
 pub struct State {
@@ -1188,6 +1193,8 @@ pub struct State {
     pub lane_menu: bool,
     /// Settings window (OPTIONS > ... settings, F10 / F11).
     pub settings: views::settings::SettingsUi,
+    /// An open colour-menu picker (`color_picker`): preview until Apply, then the caller writes the colour.
+    pub color_picker: Option<crate::color_picker::Picker>,
     /// The `.flstheme` that colours the Classic design, as its file holds it; `None`: none (the stock Dark look, or a
     /// Lemon Studio `theme.txt`). Theme ▸ Options rewrite it (spec: ui/settings-choices.md "Light mode and clip note
     /// colours").
@@ -1717,6 +1724,7 @@ impl App {
                 menu_sub: None,
                 lane_menu: false,
                 settings: views::settings::SettingsUi { native: os_native::settings_shown(), ..Default::default() },
+                color_picker: None,
                 fl_text: saved_fl_text(),
                 theme_base: saved_fl_text(),
                 playlist_scroll: (0.0, 0.0),
@@ -6577,6 +6585,18 @@ impl App {
                 Drag::ThemeKnob { i, y0, p0 } => self.theme_knob_drag(i, y0, p0, y),
                 Drag::PickSv(r) => self.picker_sv(r, x, y),
                 Drag::PickHue(r) => self.picker_hue(r, y),
+                Drag::ColorSv(r) => {
+                    if let Some(p) = &mut self.state.color_picker {
+                        p.set_sv(r, x, y);
+                    }
+                    self.invalidate();
+                }
+                Drag::ColorHue(r) => {
+                    if let Some(p) = &mut self.state.color_picker {
+                        p.set_hue(r, y);
+                    }
+                    self.invalidate();
+                }
                 Drag::Tempo { y0, t0, step } => {
                     // Rounded to the box's thousandths, so repeated steps don't drift.
                     let t = self.set_tempo(((t0 + f64::from(y0 - y).round() * step) * 1000.0).round() / 1000.0);
@@ -8585,6 +8605,10 @@ impl App {
             } else {
                 CloseAll::All
             }),
+            Key::Named(NamedKey::Escape) if self.state.color_picker.is_some() => {
+                self.state.color_picker = None;
+                self.invalidate();
+            }
             Key::Named(NamedKey::Escape) if self.state.settings.open && self.state.settings.picker.is_some() => self.picker_close(),
             Key::Named(NamedKey::Escape) if self.state.settings.open => self.state.settings.open = false,
             // Routing mode and the modulator UI: Esc cancels the mode / closes the editor / abandons a drag (§4.1, §11).
@@ -9338,6 +9362,9 @@ impl App {
         if let Action::Settings(sa) = a {
             return self.settings_act(sa);
         }
+        if let Action::ColorPicker(ca) = a {
+            return self.color_picker_act(ca);
+        }
         if let Action::Scrollbar(t) = a {
             return self.scrollbar_press(t, false);
         }
@@ -9427,7 +9454,8 @@ impl App {
             | Action::Scrollbar(_)
             | Action::ScrollStep(..)
             | Action::PianoCmd(_)
-            | Action::Modulator(_) => {}
+            | Action::Modulator(_)
+            | Action::ColorPicker(_) => {}
             Action::PianoTool(t) => {
                 s.piano.tool = t;
                 s.piano.overlay = None;

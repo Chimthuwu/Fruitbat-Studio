@@ -325,6 +325,8 @@ pub fn paint(ui: &mut Ui, s: &State, plugins: &Plugins, f: &FrameInfo) -> usize 
     if !on_detached {
         playlist::paint_overlays(ui, s);
     }
+    // The reusable colour picker goes over the menus that opened it; its Apply/Cancel are real hits.
+    crate::color_picker::paint(ui, s);
     overlays
 }
 
