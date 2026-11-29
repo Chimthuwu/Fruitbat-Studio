@@ -3515,6 +3515,46 @@ mod tests {
         assert!(frames.chunks_exact(2).all(|f| f[0] == 0.0 || (f[0] - g).abs() < 1e-6));
     }
 
+    #[test]
+    fn a_live_instrument_note_enters_the_voice_pool_once() {
+        let mut p = project(vec![], vec![]);
+        p.channels[0].kind = ChannelKind::Plugin;
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_modulation(vec![]);
+        let probe = Arc::new(Mutex::new(Probe { log: vec![], held: vec![], at: 0 }));
+        e.set_instrument(0, probe);
+
+        e.note_on_midi(0, 60, 100, 0);
+        let mut out = vec![0.0f32; 512 * 2];
+        e.process(&mut out);
+
+        let pool = e.mods.voice_pool.channel(0).expect("channel voice pool");
+        assert_eq!(pool.len(), 1, "one live instrument note creates one pooled voice");
+        let (_, voice) = pool.iter().next().expect("pooled voice");
+        assert_eq!(voice.key, 60);
+        assert!(voice.gate);
+    }
+
+    #[test]
+    fn retriggered_sampler_note_keeps_the_new_voice_held() {
+        let p = project(vec![], vec![]);
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_modulation(vec![]);
+
+        e.note_on(0, 60, 100);
+        e.note_on(0, 60, 110);
+
+        let pool = e.mods.voice_pool.channel(0).expect("channel voice pool");
+        assert_eq!(pool.len(), 2, "the old voice remains for release while the new voice starts");
+        assert_eq!(pool.iter_held().count(), 1, "only the retriggered voice remains gated");
+        let latest = pool.latest_note().expect("newest voice");
+        assert_eq!(latest.key, 60);
+        assert_eq!(latest.velocity, 110);
+        assert!(latest.gate, "the newly started voice must not be released by the retrigger");
+    }
+
     /// A slow-decaying tail: follows the loudest input and lets it fall away (a reverb's tail, for the test).
     struct Ring(f32);
 
