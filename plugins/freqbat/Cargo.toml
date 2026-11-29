@@ -19,9 +19,8 @@ os-engine.workspace = true
 os-model.workspace = true
 os-hostlink.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit" }
-os-ui = { path = "../../crates/os-ui" }
-os-theme = { path = "../../crates/os-theme" }
 os-dsp.workspace = true
+serde = "1"
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]

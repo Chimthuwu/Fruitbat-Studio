@@ -9,9 +9,7 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod dsp;
-pub mod editor;
 pub mod params;
-pub mod view;
 
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -145,8 +143,10 @@ impl Plugin for FreqBatPlugin {
         self.params.clone()
     }
 
+    /// No native editor yet: the old `editor`/`view` code used os_ui/os_theme APIs that no longer exist, so hosts
+    /// fall back to their generic parameter panel until a current rack editor is written.
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        Some(Box::new(editor::FreqBatEditor::new(self.params.clone(), self.shared.clone())))
+        None
     }
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {

@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
 
+use crate::dsp;
+
 /// A FreqBat patch (event 213's bytes) as a persisted field: a hex string.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StateBytes(pub Vec<u8>);
@@ -155,13 +157,3 @@ const PREVIEW: u8 = 255;
 pub const MOD_X_POLY: u32 = 1;
 pub const MOD_Y_POLY: u32 = 2;
 
-use crate::dsp;
-
-mod dsp {
-    use super::*;
-    
-    #[derive(Clone, Copy, Debug, Default, PartialEq)]
-    pub struct Patch {
-        pub version: u64,
-    }
-}

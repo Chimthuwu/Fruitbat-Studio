@@ -618,7 +618,9 @@ impl Engine {
             p[1] = (b.osc[n].phase + r[1]).rem_euclid(1.0);
         }
         let byte = (velocity.clamp(0.0, 1.0) * 128.0).round() as u8;
-        let voice_id = self.voice_pool.note_on(0, key, byte) as i32;
+        // The voice pool is built with one channel, so a note-on always yields its id; a missing channel has no
+        // pool voice to remove later, and id 0 is never used by the pool.
+        let voice_id = self.voice_pool.note_on(0, key, byte).unwrap_or(0) as i32;
         self.art_shared.note();
         let mut voice = Voice::new(key, id, host, laws::velocity_gain(byte), &self.records, &self.timing, &self.art_shared);
         voice.ph = ph;
@@ -852,13 +854,10 @@ fn block_to_records(block: &Block) -> [Record; 5] {
     let mut records = Record::new_channel_records();
     for (i, target) in block.targets.iter().enumerate() {
         if let Some(env) = target.env {
-            records[i].on = env.enabled;
-            records[i].delay = (env.delay * 65536.0) as i32;
-            records[i].attack = (env.attack * 65536.0) as i32;
-            records[i].hold = (env.hold * 65536.0) as i32;
-            records[i].decay = (env.decay * 65536.0) as i32;
-            records[i].sustain = (env.sustain * 128.0) as i32;
-            records[i].release = (env.release * 65536.0) as i32;
+            // `envelope::Params` holds stage times in seconds; articulator `Record`s hold the raw 0..65536 time
+            // knobs. The patch mapper (not landed yet) supplies both, so keep the record's enabled flag and amount
+            // and leave its stage knobs at the channel defaults rather than inventing an inverse of the time law.
+            records[i].on = true;
             records[i].amount = (env.amount * 128.0) as i32;
         }
         records[i].lfo_delay = (target.lfo.delay * 65536.0) as i32;

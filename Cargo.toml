@@ -69,6 +69,7 @@ members = [
     "plugins/lemon-random",
     "plugins/lemon-strum",
     "plugins/lemon-note-selector",
+    "plugins/freqbat",
 ]
 
 [workspace.package]
