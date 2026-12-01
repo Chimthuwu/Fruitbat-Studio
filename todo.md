@@ -1,5 +1,14 @@
 # Fruitbat Studio — todo.md (roadmap reference)
 
+# OPEN TASKS (checklist index, 2026-12-02)
+
+From Lemon Trio device-rack testing (screenshots in `bug-reports/`):
+
+- [ ] **Docked device "Create automation clip" greyed out** [P1] [size:M] - in the docked device rack, right-clicking a knob's context menu shows "Create automation clip" greyed out/disabled, while the popout version of the same plugin allows creating it. Both should behave identically.
+  Screenshots: `bug-reports/lemon-trio-automation-context-device-rack.webp` (docked rack menu, automation options with greyed entries) and `bug-reports/lemon-trio-automation-context-docked.webp` (docked window menu with "Create automation clip" highlighted).
+- [ ] **Popout device a different colour than its docked version** [P1] [size:S] - STILL PERSISTS: the popout device window renders with a different colour/theme than the same device docked in the rack. Theme tokens presumably not applied to the popped-out window surface.
+  Screenshots: same two files above for colour comparison.
+
 # OPEN TASKS (checklist index, 2026-11-29)
 
 From the 2026-11-27 audit at `351533d8`. Work top-down. Line numbers are from that commit. After the

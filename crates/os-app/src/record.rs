@@ -534,8 +534,53 @@ impl App {
         let Some((kind, value)) = point_of(&self.state, a) else { return };
         self.start_on_input(Opt::Automation);
         if self.rec_live(Opt::Automation) {
-            self.record_point(kind, value);
+            // First slice (roadmap §Automation): a mixer knob/fader with an automation clip already linked to its
+            // target writes into that clip; everything else keeps recording into the current pattern.
+            if !self.record_clip_point(kind, value) {
+                self.record_point(kind, value);
+            }
         }
+    }
+
+    /// Writes a mixer volume / pan move into an existing automation clip linked to that target and covering the
+    /// playhead, in the open take's one undo step. False when there is no such clip (the caller falls back to the
+    /// pattern's control points).
+    fn record_clip_point(&mut self, kind: u32, raw: i32) -> bool {
+        use os_model::target::Target;
+        if !self.transport.song() {
+            return false;
+        }
+        let value = match os_model::target::decode(kind) {
+            Target::MixerVolume(_) => f64::from(raw) / 16000.0,
+            Target::MixerPan(_) => (f64::from(raw) / 6400.0 + 1.0) / 2.0,
+            _ => return false,
+        };
+        let tick = self.transport.tick().round().max(0.0) as u32;
+        let found = {
+            let s = &self.state;
+            eprintln!("DEBUG CLIP kind={kind:#x} song={} tick={tick} automations={:?} clips={:?}", self.transport.song(), s.project.automations.iter().map(|a| (a.channel, a.targets.clone())).collect::<Vec<_>>(), crate::playlist::clips(s).iter().map(|c| (c.position, c.length, format!("{:?}", c.source))).collect::<Vec<_>>());
+            let ppq = crate::playlist::ppq(s) as f64;
+            s.project.automations.iter().find(|a| a.targets.contains(&kind)).and_then(|a| {
+                let clip = crate::playlist::clips(s).iter().find(|c| {
+                    c.position <= tick && c.end() > tick && matches!(c.source, os_model::ClipSource::Channel(ch) if ch == a.channel)
+                })?;
+                Some((a.channel, f64::from(tick - clip.position) / ppq))
+            })
+        };
+        let Some((channel, beat)) = found else { return false };
+        self.open_take(true);
+        if let Some(auto) = self.state.project.automations.iter_mut().find(|a| a.channel == channel) {
+            let point = os_model::AutoPoint::new(beat, value.clamp(0.0, 1.0));
+            match auto.points.iter_mut().find(|p| (p.beat - beat).abs() < 1e-6) {
+                Some(existing) => existing.value = point.value,
+                None => {
+                    let at = auto.points.partition_point(|p| p.beat < beat);
+                    auto.points.insert(at, point);
+                }
+            }
+            self.state.piano.dirty = true;
+        }
+        true
     }
 
     /// A plugin's parameter `target` moved in its own window to normalized `level`; `range` is its plain range as the
@@ -1444,6 +1489,55 @@ mod tests {
         app.record_knob(KnobId::ChanVol(1));
         assert_eq!(vol(&app), [(70, 1000), (200, 2000)]);
         assert_eq!(crate::record::hint(), "Record (notes) (R) - right-click for options");
+    }
+
+    /// First slice of recording into clips: a fader move during song playback writes into an existing automation clip
+    /// linked to that mixer target, in one undo step, instead of a pattern control point.
+    #[test]
+    fn a_recorded_fader_move_writes_into_its_automation_clip() {
+        use os_model::target;
+        let mut app = app();
+        if crate::mixer::track(&app.state, 1).is_none() {
+            app.state.project.mixer = (0..3).map(os_model::MixerTrack::new).collect();
+        }
+        let kind = target::mixer(1, target::MIXER_VOLUME);
+        let channel = crate::playlist::create_automation(&mut app.state, kind, "Volume", 0.5);
+        let ppq = crate::playlist::ppq(&app.state);
+        {
+            let arr = crate::playlist::arr_mut(&mut app.state);
+            if let Some(clip) = arr.clips.iter_mut().find(|c| matches!(c.source, os_model::ClipSource::Channel(ch) if ch == channel)) {
+                clip.position = 0;
+                clip.length = ppq * 2;
+            }
+        }
+        app.toggle_record();
+        app.transport.pretend_at(f64::from(ppq) / 4.0, true);
+        app.record_tick();
+        crate::mixer::track_mut(&mut app.state, 1).unwrap().volume = Some(0.75);
+        let steps = app.state.history.at();
+        app.record_control(&Action::Fader(1));
+
+        let points = |app: &App| {
+            app.state
+                .project
+                .automations
+                .iter()
+                .find(|a| a.channel == channel)
+                .map(|a| a.points.iter().map(|p| (p.beat, p.value)).collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+        let got = points(&app);
+        assert!(got.iter().any(|(beat, value)| (*beat - 0.25).abs() < 1e-6 && (*value - 0.75).abs() < 1e-6), "{got:?}");
+        assert_eq!(got.len(), 3, "the flat line gained one point at the playhead");
+        let in_pattern = app
+            .state
+            .project
+            .pattern(app.state.pattern)
+            .is_some_and(|p| p.controls.iter().any(|c| c.kind == kind));
+        assert!(!in_pattern, "no duplicate pattern point when a clip took the move");
+        assert_eq!(app.state.history.at(), steps + 1, "the drag's points are one undo step");
+        crate::history::undo(&mut app.state);
+        assert_eq!(points(&app).len(), 2, "undo puts the clip's flat line back");
     }
 
     /// A mixer track's fader and pan, the tempo and a plugin's parameter record into the current pattern as control
