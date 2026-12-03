@@ -398,22 +398,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
-
-#[cfg(test)]
-mod shot {
-    #[test]
-    fn shot() {
-        let mut c = os_ui::Canvas::new(1920, 1080, 1.0).unwrap();
-        let mut app = crate::app::App::new(None);
-        app.empty_project();
-        let strip = app.state.project.tracks[1].mixer_strip;
-        app.state.playlist.range = Some((0, 1536));
-        crate::playlist::create_automation(&mut app.state, os_model::target::mixer(strip, os_model::target::MIXER_VOLUME), "Audio 1 volume", 0.6);
-        crate::playlist::create_automation(&mut app.state, os_model::target::TEMPO, "Tempo", 0.3);
-        app.state.playlist.range = None;
-        app.state.playlist.sel.clear();
-        app.state.screen = (1920.0, 1080.0);
-        app.paint(&mut c, None);
-        c.pixmap.save_png("Z:/Temp/claude/f30779337f2b655f/8cfe0175-8eab-4512-8662-f93878e6fb61/scratchpad/auto2.png").unwrap();
-    }
-}
