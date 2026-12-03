@@ -61,9 +61,7 @@ Removed with the dock path: `State::device_rack_embed` / `device_rack_editor` /
 `device_rack_failed`, `views::device_rack::device_rects`, `BodyMode` / `body_mode`.
 
 The native pin machinery (`Plugins::pin_window`, `plugin_window`'s `pinned` state and its
-chrome-free `size()`/`area_y()`) is still there and still tested
-(`a_pinned_frame_is_exactly_the_editor`) but **nothing calls `pin_window` any more** —
-it is dead code kept only until someone decides to delete it.
+chrome-free `size()`/`area_y()`) was deleted on 2026-11-29.
 
 ## 3. Verification
 

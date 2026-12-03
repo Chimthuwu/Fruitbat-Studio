@@ -1126,7 +1126,7 @@ mod gui {
                 let at = row * full + ox as usize;
                 self.crop.extend_from_slice(&self.buf[at..at + w as usize]);
             }
-            self.win.blit(&self.crop, w, h);
+            self.win.blit_raw(&self.crop, w, h);
         }
     }
 

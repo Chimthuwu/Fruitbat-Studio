@@ -4,10 +4,15 @@
 
 From Lemon Trio device-rack testing (screenshots in `bug-reports/`):
 
-- [ ] **Docked device "Create automation clip" greyed out** [P1] [size:M] - in the docked device rack, right-clicking a knob's context menu shows "Create automation clip" greyed out/disabled, while the popout version of the same plugin allows creating it. Both should behave identically.
+- [x] **Docked device "Create automation clip" greyed out** [P1] [size:M] - in the docked device rack, right-clicking a knob's context menu shows "Create automation clip" greyed out/disabled, while the popout version of the same plugin allows creating it. Both should behave identically.
   Screenshots: `bug-reports/lemon-trio-automation-context-device-rack.webp` (docked rack menu, automation options with greyed entries) and `bug-reports/lemon-trio-automation-context-docked.webp` (docked window menu with "Create automation clip" highlighted).
+  2026-12-04: fixed. The dock's right-click passed the plugin's parameter id where the menu takes the list position
+  (`app.rs`, now through `params::index_of`). Test `a_docked_knob_with_a_native_id_offers_create_automation_clip`.
 - [ ] **Popout device a different colour than its docked version** [P1] [size:S] - STILL PERSISTS: the popout device window renders with a different colour/theme than the same device docked in the rack. Theme tokens presumably not applied to the popped-out window surface.
   Screenshots: same two files above for colour comparison.
+  2026-12-04: the screenshots show the older dock layout, so they come from a build before the 2026-11-30 palette fix
+  (`09bb51be`). Rebuilt; left open until the owner has compared the two windows in that build.
+  2026-12-04: found two remaining double recolours and removed them: popped-out Lemon Sampler on Windows, and every palette-aware editor on Linux/macOS (their pop-outs now use `blit_raw`). The Linux/macOS paths were not built locally. Still needs a visual check in the app before ticking. Also fixed: a click inside the Changelog panel no longer closes it.
 
 # OPEN TASKS (checklist index, 2026-11-29)
 
@@ -127,9 +132,12 @@ already in the tree — no tasks for those.
   Done when: a test reads a fixture's tempo and track names into a struct, and a short doc records the format notes.
   Source: todo Interop research queue, "Read .als".
   2026-11-30: new `crates/os-app/src/als_reader.rs` (decision checkpoint `35e3ccf`) reads gzip (`flate2`, already in the lockfile) → bounded XML scan → `Set { tempo, tracks: Vec<Track { name, clips }> }`; no UI wiring or project import. `a_hand_made_gzip_live_set_reads_tempo_tracks_and_clips` passes. `docs/als-format-notes.md` records the container/paths and lists abletoolz (MPL-2.0), dawtool, suhina-daw and Qpai as data-only format references.
-- [ ] **Record knob automation into clips, first slice** [P3] [size:L] - In-flight list: "record into automation clips (clip curves + LFO exist)". First slice only: a knob drag on a mixer track during playback records into that track's automation clip.
+- [x] **Record knob automation into clips, first slice** [P3] [size:L] - In-flight list: "record into automation clips (clip curves + LFO exist)". First slice only: a knob drag on a mixer track during playback records into that track's automation clip.
   Done when: a test drags a knob during playback and the clip gains matching points, one undo step.
   Source: todo In flight / partial, "Automation".
+  2026-12-04: in song playback a mixer volume / pan move writes into the unmuted automation clip under the playhead
+  that drives it (trimmed clips included), in the take's undo step; other controls record into the pattern as before.
+  Tests `a_recorded_fader_move_writes_into_its_automation_clip`, `a_recorded_move_into_a_trimmed_clip_lands_where_the_clip_plays`.
 - [x] **Replace the stale build-doc test total with a reproducible check** [P3] [size:S] - `docs/build.md` still says the os-app suite has 1081 tests; remove the fixed stale total or date it and document a command that obtains the current count.
   Done when: the verification instructions no longer present 1081 as the current total and a reader can reproduce the count locally.
   Source: `docs/build.md` §Verification; `docs/AUDIT-2026-11-22-fruitbat-deep.md` §5.

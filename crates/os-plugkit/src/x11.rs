@@ -437,9 +437,14 @@ impl Window {
         let _ = self.c.warp_pointer(x11rb::NONE, self.root, 0, 0, 0, 0, x, y);
     }
 
-    /// Copies `px` (XRGB rows of `w`) into the window at (0, 0).
+    /// Copies an editor's `px` (XRGB rows of `w`) into the window at (0, 0), in the app's colours ([`crate::themed`]).
     pub fn blit(&self, px: &[u32], w: u32, h: u32) {
-        put(&self.c, self.win, self.gc, self.depth, self.lsb_first, self.max_request, &crate::themed(px), w, h);
+        self.blit_raw(&crate::themed(px), w, h);
+    }
+
+    /// Copies editor pixels into the window unchanged, for painters that already use the published palette.
+    pub fn blit_raw(&self, px: &[u32], w: u32, h: u32) {
+        put(&self.c, self.win, self.gc, self.depth, self.lsb_first, self.max_request, px, w, h);
         let _ = self.c.flush();
     }
 

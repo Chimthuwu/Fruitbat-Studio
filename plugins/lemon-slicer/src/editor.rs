@@ -1189,7 +1189,7 @@ mod gui {
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
             self.canvas.copy_to_xrgb(&mut self.buf);
-            self.win.blit(&self.buf, self.size.0, self.size.1);
+            self.win.blit_raw(&self.buf, self.size.0, self.size.1);
         }
     }
 

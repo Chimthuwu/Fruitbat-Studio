@@ -39,6 +39,10 @@ pub struct VoiceContext {
     pub age: f32,
     /// The age at which the gate fell (meaningless while it is high).
     pub released_at: f32,
+    /// A sound owns this voice and reports it each tick it still plays ([`VoicePool::keep`]).
+    tracked: bool,
+    /// Reported since the last [`VoicePool::release_orphans`].
+    kept: bool,
 }
 
 impl VoiceContext {
@@ -50,6 +54,8 @@ impl VoiceContext {
             gate: true,
             age: 0.0,
             released_at: 0.0,
+            tracked: false,
+            kept: false,
         }
     }
 
@@ -258,6 +264,35 @@ impl VoicePool {
     /// Handle a note-on event for a channel.
     pub fn note_on(&mut self, channel: usize, key: u8, velocity: u8) -> Option<u32> {
         self.channel_mut(channel).map(|c| c.note_on(key, velocity))
+    }
+
+    /// [`Self::note_on`] for a voice a sound owns: its gate also falls once the owner stops reporting it, so a sound
+    /// that ends without a note off (a sample running out) cannot leave it held.
+    pub fn note_on_tracked(&mut self, channel: usize, key: u8, velocity: u8) -> Option<u32> {
+        let id = self.note_on(channel, key, velocity)?;
+        if let Some(ctx) = self.channel_mut(channel).and_then(|c| c.get_mut(id)) {
+            ctx.tracked = true;
+        }
+        Some(id)
+    }
+
+    /// The sound that owns tracked voice `voice_id` is still playing.
+    pub fn keep(&mut self, channel: usize, voice_id: u32) {
+        let Some(c) = self.channels.get_mut(channel) else { return };
+        // Ids are handed out in order and the pool keeps that order.
+        if let Ok(at) = c.voices.binary_search_by_key(&voice_id, |v| v.0) {
+            c.voices[at].1.kept = true;
+        }
+    }
+
+    /// Lowers the gate of every tracked voice not [`Self::keep`]-ed since the last call. Allocates nothing.
+    pub fn release_orphans(&mut self) {
+        for (_, ctx) in self.channels.iter_mut().flat_map(|c| c.voices.iter_mut()) {
+            if ctx.tracked && ctx.gate && !ctx.kept {
+                ctx.note_off();
+            }
+            ctx.kept = false;
+        }
     }
 
     /// Handle a note-off event for a channel.

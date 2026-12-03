@@ -1580,6 +1580,8 @@ impl Engine {
         let is_layer = |c: usize| self.channels.get(c).is_some_and(|ch| ch.layer.is_some());
         for v in &mut self.voices {
             v.via = v.via.filter(|w| is_layer(w.layer));
+            // This engine's voice pool is its own: an id from the old one would name another note.
+            v.pool_voice = None;
         }
         let vias: Vec<Option<Via>> = old.channels.iter().map(|o| o.via.filter(|w| is_layer(w.layer))).collect();
         for (new, (o, via)) in self.channels.iter_mut().zip(old.channels.iter().zip(vias)) {
@@ -2195,6 +2197,13 @@ impl Engine {
         // The sampler voices play into their tracks and the instruments render (on several cores while the generator
         // switch is on; spec: audio/multicore.md); the instruments' outputs join the tracks after the clicks.
         self.render_generators(len, &song, true);
+        // A sampler voice that ended in this render (its sample ran out, a cut) lets go of its pooled voice.
+        for v in &self.voices {
+            if let Some(id) = v.pool_voice {
+                self.mods.voice_pool.keep(v.channel, id);
+            }
+        }
+        self.mods.voice_pool.release_orphans();
         // The metronome's click enters its mixer track (spec: ui/metronome.md §4): live playback only, and no new
         // click once a song is over.
         // Counted from the start of the time-signature region the tick is in, so the accent is on its bar lines.
@@ -2605,7 +2614,7 @@ impl Engine {
         let gain = self.channels[t.channel].start_gain_via(t.vel, t.pan, layer);
         let serial = self.channels[t.channel].serial;
         let pool_voice = if self.channels[t.channel].own_tuning && t.cut.is_none() {
-            self.mods.voice_pool.note_on(t.channel, t.key.min(127) as u8, t.velocity)
+            self.mods.voice_pool.note_on_tracked(t.channel, t.key.min(127) as u8, t.velocity)
         } else {
             None
         };
@@ -3603,6 +3612,31 @@ mod tests {
         let (_, voice) = pool.iter().next().expect("released voice context");
         assert!(!voice.gate, "the scheduled note-off lowers the gate");
         assert!(voice.age > voice.released_at, "the release envelope advances after note-off");
+    }
+
+    /// A step has no end of its own: when its sample runs out the voice goes, and its pooled voice must let go of the
+    /// gate too, or a VoiceAdsr would hold it in sustain for ever.
+    #[test]
+    fn a_pooled_voice_is_released_when_its_sample_runs_out() {
+        // Six octaves up, so the built-in tone is over well within the bar.
+        let p = project(vec![Note { key: 132, ..Note::step(0, 0) }], vec![]);
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_modulation(vec![]);
+
+        e.next_tick().expect("the step's tick");
+        assert_eq!(e.voices.len(), 1, "the step sounds");
+        for _ in 0..300 {
+            if e.voices.is_empty() {
+                break;
+            }
+            e.next_tick().expect("tick while the sample plays");
+        }
+        assert!(e.voices.is_empty(), "the sample ends within the bar");
+        e.next_tick().expect("one more tick");
+
+        let pool = e.mods.voice_pool.channel(0).expect("channel voice pool");
+        assert_eq!(pool.iter_held().count(), 0, "no voice stays gated after its sample ended");
     }
 
     /// A slow-decaying tail: follows the loudest input and lets it fall away (a reverb's tail, for the test).

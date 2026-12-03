@@ -3200,7 +3200,7 @@ mod tests {
             .iter()
             .find(|h| {
                 if let Action::DeviceRack(crate::device_rack::RackAct::ParamSet { key, id, .. }) = &h.action {
-                    crate::params::param_menu(&app.state, *key, *id as usize, 0.0, 0.0).is_some()
+                    crate::params::index_of(&app.state, *key, *id).and_then(|i| crate::params::param_menu(&app.state, *key, i, 0.0, 0.0)).is_some()
                 } else {
                     false
                 }
@@ -3210,6 +3210,57 @@ mod tests {
         app.mouse_down_right();
         let popup = app.state.playlist.popup.as_ref().expect("right-click opens the device param menu");
         assert!(!popup.items.is_empty(), "the param menu has entries");
+    }
+
+    /// A plugin's parameter ids are its own, not positions in its list (Lemon Trio's are not): the docked control's
+    /// menu looks the position up, so "Create automation clip" is there for it as in the popped-out editor.
+    #[test]
+    fn a_docked_knob_with_a_native_id_offers_create_automation_clip() {
+        let Ok(mut c) = os_ui::Canvas::new(1600, 900, 1.0) else { return };
+        let mut app = app();
+        crate::playlist::run(&mut app, crate::playlist::Cmd::TrackMode(0, crate::track_links::Mode::LinearMidi));
+        let strip = app.state.project.tracks.last().unwrap().mixer_strip;
+        crate::mixer::track_mut(&mut app.state, strip).unwrap().slots[0] =
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Lemon Delay".into(), state: Vec::new() });
+        let key = crate::plugins::fx_key(strip, 0);
+        let ui = crate::rack_ui::ui("Lemon Delay").expect("Delay's dock editor");
+        let params: Vec<RackParam> = ui
+            .settings()
+            .iter()
+            .enumerate()
+            .map(|(i, (_, name))| RackParam {
+                id: 5000 + i as u32,
+                name: name.clone(),
+                group: String::new(),
+                value: 0.5,
+                text: String::new(),
+                plain: 1.0,
+                min: 0.0,
+                max: 2.0,
+                toggle: false,
+            })
+            .collect();
+        app.state.device_rack_params.insert(key, params);
+        app.state.device_rack_names.insert(key, "Lemon Delay".into());
+        app.paint(&mut c, None);
+        let (rect, id) = app
+            .hits
+            .iter()
+            .find_map(|h| match h.action {
+                Action::DeviceRack(RackAct::ParamSet { key: k, id, .. }) if k == key && id >= 5000 => Some((h.rect, id)),
+                _ => None,
+            })
+            .expect("a Delay control in the dock");
+        app.mouse = (rect.cx(), rect.cy());
+        app.mouse_down_right();
+        let popup = app.state.playlist.popup.as_ref().expect("right-click opens the parameter menu");
+        let create = popup.items.iter().find(|i| i.label == "Create automation clip").expect("the entry");
+        let want = crate::params::target_of(&app.state, key, (id - 5000) as usize).expect("a slot parameter target");
+        assert!(
+            matches!(&create.cmd, crate::playlist::Cmd::CreateAutomation(t, ..) if *t == want),
+            "enabled, and for the control under the pointer: {:?}",
+            create.cmd
+        );
     }
 
     /// The chain fits ~4 tiles with their ＋ gaps in the default panel width without scrolling.

@@ -839,9 +839,14 @@ impl Window {
         }
     }
 
-    /// Copies `px` (XRGB rows of `w`) into the window at (0, 0).
+    /// Copies an editor's `px` (XRGB rows of `w`) into the window at (0, 0), in the app's colours ([`crate::themed`]).
     pub fn blit(&self, px: &[u32], w: u32, h: u32) {
-        show_frame(self.id, &crate::themed(px), w, h);
+        self.blit_raw(&crate::themed(px), w, h);
+    }
+
+    /// Copies editor pixels into the window unchanged, for painters that already use the published palette.
+    pub fn blit_raw(&self, px: &[u32], w: u32, h: u32) {
+        show_frame(self.id, px, w, h);
     }
 
     /// Resizes the window (device px).

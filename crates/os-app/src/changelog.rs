@@ -25,6 +25,8 @@ pub fn entries() -> Vec<Entry> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
+    /// A click on the panel itself: it stays open.
+    Body,
     Close,
 }
 
@@ -40,6 +42,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &crate::app::State) {
     let w = 560.0f32.min(sw - 20.0).max(200.0);
     let h = 420.0f32.min(sh - 20.0).max(200.0);
     let panel = Rect::new((sw - w) / 2.0, (sh - h) / 2.0, w, h);
+    ui.hit(panel, crate::app::Action::Changelog(Act::Body), "");
     ui.c.fill_rrect(panel, 3.0, t.s(0x1c1e21));
     ui.c.stroke_rrect(panel, 3.0, 1.0, t.splitter_dark);
     ui.c.fill_rect(Rect::new(panel.x, panel.y, 3.0, panel.h), t.accent);
@@ -93,6 +96,19 @@ mod tests {
         assert!(app.state.changelog_open, "the menu opens the panel");
         app.paint(&mut canvas, None);
         assert!(app.hits.iter().any(|h| h.action == crate::app::Action::Changelog(Act::Close)), "a Close hit is painted");
+        let click = |app: &mut crate::app::App, x: f32, y: f32| {
+            app.mouse_move(x, y);
+            app.mouse_down();
+            app.mouse_up();
+        };
+        app.state.screen = (1280.0, 800.0);
+        app.paint(&mut canvas, None);
+        click(&mut app, 640.0, 400.0);
+        assert!(app.state.changelog_open, "a click on the panel keeps it open");
+        app.paint(&mut canvas, None);
+        click(&mut app, 20.0, 780.0);
+        assert!(!app.state.changelog_open, "a click outside dismisses it");
+        app.menu_item(crate::views::menus::HELP_MENU, item);
         app.act(crate::app::Action::Changelog(Act::Close));
         assert!(!app.state.changelog_open, "Close dismisses it");
     }

@@ -7322,7 +7322,8 @@ impl App {
             // could not reach automation before; now they can without popping the editor out (user, 2026-11-11).
             Some(Action::DeviceRack(crate::device_rack::RackAct::ParamSet { key, id, .. }))
             | Some(Action::DeviceRack(crate::device_rack::RackAct::ParamTap { key, id, .. })) => {
-                if let Some(p) = crate::params::param_menu(&self.state, *key, *id as usize, x, y) {
+                // The hit names the plugin's own parameter id; the menu takes its position in the list.
+                if let Some(p) = crate::params::index_of(&self.state, *key, *id).and_then(|i| crate::params::param_menu(&self.state, *key, i, x, y)) {
                     self.state.playlist.popup = Some(p);
                 }
                 return self.invalidate();
@@ -9382,9 +9383,11 @@ impl App {
         if let Action::ColorPicker(ca) = a {
             return self.color_picker_act(ca);
         }
-        if let Action::Changelog(_) = a {
-            self.state.changelog_open = false;
-            self.invalidate();
+        if let Action::Changelog(ca) = a {
+            if ca == crate::changelog::Act::Close {
+                self.state.changelog_open = false;
+                self.invalidate();
+            }
             return;
         }
         if let Action::Scrollbar(t) = a {
